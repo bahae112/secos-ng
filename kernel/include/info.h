@@ -9,7 +9,7 @@ typedef struct information
 {
    mbi_t *mbi;
 
-} __attribute__((packed)) info_t;
+} __attribute__((packed)) info_t; // info_t info --> info.mbi pointeur sur mbi 
 
 
 #endif

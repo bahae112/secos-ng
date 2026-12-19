@@ -70,14 +70,14 @@ void tp() {
     printf("cs = 0x%x\n",seg);
     printf("--------------------------Q4-------------------------------------------\n");
     // un seul registre de code utilise et un seul registre de donne utilise les autres pointe versle meme 
-    printf("-------------------------Q5----------------------------------------------");
+    printf("-------------------------Q5----------------------------------------------\n");
     gdt_reg_t gdtr_ptr;
     gdtr_ptr.addr = 0x200000;
-    gdtr_ptr.limit = 31;
-    set_gdtr(gdtr_ptr);
-    print_gdt_content(gdtr_ptr);
+    gdtr_ptr.limit = 0x17;  // 24 octets avec 1 er segement = NULL , deuxieme = code , 3 eme = data
+    //set_gdtr(gdtr_ptr);
+    //print_gdt_content(gdtr_ptr);
 
-    for(int i = 1 ; i < 4 ; i++ ){
+    for(int i = 1 ; i < 3 ; i++ ){
         ((seg_desc_t *)(gdtr_ptr.addr) + i)->type = 0xa;
         ((seg_desc_t *)(gdtr_ptr.addr) + i)->limit_1 = 0xffff;
         ((seg_desc_t *)(gdtr_ptr.addr) + i)->limit_2 = 0xf;
@@ -94,13 +94,53 @@ void tp() {
     ((seg_desc_t *)(gdtr_ptr.addr) + 1)->type = 0xa; //code
     ((seg_desc_t *)(gdtr_ptr.addr) + 2)->type =  0x2; //donnes
     print_gdt_content(gdtr_ptr);
-    printf("---------------Q6-7-8-----------------------------------");
+    printf("---------------Q6------------------------------------\n");
+    set_gdtr(gdtr_ptr);
+    printf("---------------Q7------------------------------------\n");
     set_cs(8); // liee le descripteur de code a selecteur d indice 8
     set_ds(16); // liee le descripteur de donne a selecteur dindice 16
     seg = get_ds();
     printf("ds = 0x%x\n",seg);
     seg =  get_seg_sel(cs);
     printf("cs = 0x%x\n",seg);
-    printf("---------------Q9-----------------------------------");
+    printf("---------------Q8------------------------------------\n");
+    set_ds(8); // harger un descripteur de segment de code dans le sélecteur DS 
+    seg = get_ds();
+    printf("ds = 0x%x\n",seg);
+    // set_cs(16); // charger un descripteur de donnes dans selecteur de code CS --> General protection
+    seg =  get_seg_sel(cs);
+    printf("cs = 0x%x\n",seg);
+    printf("---------------Q9-----------------------------------\n");
+    gdtr_ptr.limit = 0x1F;  // limite 32 octets
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->type = 0x2; // Data RW
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->limit_1 = 31; // 32 octets : offsets 0 à 31
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->limit_2 = 0;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->p = 1;   // Segment présent
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->dpl = 0; // Ring 0
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->s = 1;   // Segment code/data
+    // Base = 0x600000
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->base_1 = 0x0000;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->base_2 = 0x60;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->base_3 = 0x00;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->d = 1; // 32 bits
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->g = 0; // Granularité en octets
+    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->l = 0; // Pas de mode 64 bits
+    print_gdt_content(gdtr_ptr);
+    printf("---------------Q10-----------------------------------\n");
+    // Charger le sélecteur de segment "es" de manière à adresser ce nouveau descripteur de données
+    //set_es(24);  ----> General protection 
+    //char  src[64];
+    //char *dst = 0;
+    //memset(src, 0xff, 64);
+    //_memcpy8(dst, src, 32);
+    //La fonction _memcpy8 copie 32 octets depuis src vers la destination. et ya pas de faute car dst vaut zéro, mais il est interprété comme un offset dans le segment ES, et non comme une adresse linéaire absolue.
+    printf("---------------Q11-----------------------------------\n");
+    // La copie de 64 octets tente d'accéder aux offsets 0 à 63. Elle dépasse donc la limite du segment.
+    // Lorsqu'un accès dépasse la limite autorisée, il déclenche une exception #GP (General Protection Fault).
+    char  src[64];
+    char *dst = 0;
+    memset(src, 0xff, 64);
+    _memcpy8(dst, src, 64);
+    
 
 }

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # secos-ng (x86)
 
 firmware (UFI / BIOS ) --> chercher dans la partition du disque dur (grubx64.efi) et charger le programme --> grub prend la main et affiche le Menu --> choisir le os a charger dans la RAM . 
@@ -89,3 +90,6 @@ fichier `tp.c` est celui dans lequel **les développements sont attendus**.
 # En savoir plus
 
 Cf. [wiki](https://github.com/agantet/secos-ng/wiki)
+=======
+# secos-ng
+>>>>>>> b38a6adcce5e409652d03f5dec3e4a18fbea58be

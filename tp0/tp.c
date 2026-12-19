@@ -28,7 +28,10 @@ void tp() {
    //--> taille .mbh = 0xc
    //--> taille .stack = 0x02000
    //--> l'origine de 0x302010 cest : 0x300000 + 0xc + 0x02000 = 0x302010  et c'est la ou y'a le codeet les instructions
-
+   //python -c "print(hex(0x00300010 + 0x02000 ))" alignement 
+   // python -c "print( (0x00300010 + 0x02000) / 16 )" aligne 
+   // adresse 0x302010
+   
    printf("----------------------------------Q2-----------------------------------\n");
    //cartographie mémoire 
    // writing and reading from and into available and reserved memory
