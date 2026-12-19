@@ -140,7 +140,41 @@ void tp() {
     char  src[64];
     char *dst = 0;
     memset(src, 0xff, 64);
-    _memcpy8(dst, src, 64);
-    
+    _memcpy8(dst, src, 80);
+    printf("---------------Q12-----------------------------------\n");
+    // code RING 3 index 4
+    gdtr_ptr.limit = 0x30;  // limite 48 octets
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->type = 0xA; // Code RX
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->limit_1 = 0xFFFF;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->limit_2 = 0xF;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->p = 1;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->dpl = 3; // Ring 3
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->s = 1;
+    // Base = 0
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->base_1 = 0;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->base_2 = 0;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->base_3 = 0;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->d = 1;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->g = 1; // Granularité 4 Kio
+    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->l = 0;
+    // ---------------------DATA RING 3 index 5-------------------------------
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->type = 0x2; // Data RW
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->limit_1 = 0xFFFF;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->limit_2 = 0xF;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->p = 1;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->dpl = 3; // Ring 3
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->s = 1;
+    // Base = 0
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->base_1 = 0;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->base_2 = 0;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->base_3 = 0;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->d = 1;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->g = 1;
+    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->l = 0;
+    print_gdt_content(gdtr_ptr);
+    printf("---------------Q13-----------------------------------\n");
+    // on a CPL = 0 et RPL = 3 et DPL = 3 donc max(cpl,rpl) = 3 <= 3le chargement est autorise 
+    //set_ds(43);
 
+    
 }
