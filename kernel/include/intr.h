@@ -83,7 +83,7 @@ typedef union interrupt_descriptor
 
    raw64_t;
 
-} __attribute__((packed)) int_desc_t;
+} __attribute__((packed)) int_desc_t; // descripteur dinterruption 
 
 /*
 ** Interrupt descriptor table
@@ -97,7 +97,7 @@ typedef struct interrupt_descriptor_table_register
       int_desc_t   *desc;
    };
 
-} __attribute__((packed)) idt_reg_t;
+} __attribute__((packed)) idt_reg_t; //selecteur dinterruption = IDTR 
 
 #define build_int_desc(_dsc_, _cs_, _isr_)                              \
    ({                                                                   \

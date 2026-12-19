@@ -65,8 +65,8 @@ taille et un contenu qu'on maîtrise, dans un premier lieu en mode "flat".
 
 **Q5\* : Choisir une adresse de base pour stocker une nouvelle GDT, et définir les descripteurs ring 0 suivants :**
 
-* Code, 32 bits RX, flat, indice 1
-* Données, 32 bits RW, flat, indice 2.
+* Code, 32 bits RX = 0xa, flat, indice 1
+* Données, 32 bits RW = 0x2, flat, indice 2.
 
 Attention à bien respecter les restrictions matérielles attendues, à savoir :
 

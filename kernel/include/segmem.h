@@ -223,6 +223,7 @@ typedef struct task_state_segment
 #define set_fs(v)    set_seg_sel(v,fs)
 #define set_gs(v)    set_seg_sel(v,gs)
 
+
 #define get_gdtr(aLocation)       \
    asm volatile ("sgdt %0"::"m"(aLocation):"memory")
 #define get_ldtr(aLocation)       \

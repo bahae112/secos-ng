@@ -7,9 +7,9 @@ Comme abordé en cours, ce chapitre de la documentation des processeurs Intel
 est probablement le plus complexe. Le TP ne couvre pas tous les aspects des
 transitions de niveaux de privilèges.
 
-L'idée est ici de réussir à démarrer une tâche utilisateur en détournant
-l'usage principal de l'instruction IRET pour passer d'un contexte ring 0 à un
-contexte ring 3.
+  L'idée est ici de réussir à démarrer une tâche utilisateur en détournant
+  l'usage principal de l'instruction IRET pour passer d'un contexte ring 0 à un
+  contexte ring 3.
 
 **Q1\* : reprendre la GDT telle que définie à la question [Q12](../tp1/README.md) du TP1
    (notamment avec les 2 descripteurs de droits ring 3).**

@@ -1,0 +1,226 @@
+						readelf -s kernel.elf | grep entry
+
+il faut comprendre que le kernel est charggé a ladresse  0x300000 mais en vrai il contient au debut cest :
+--> Header Multiboot : Magic bytes (12 octets) qui sont 
+--> 12 octets de données = magic , flags , checksum pas du code 
+--> si le CPU y sautait il essayera d'executer ces octets comme des instructruction ce qui planter
+alors le point d'entree dans kernel.elf ce n'est pas 0x300000 et il est definit par le linker a travers l'adresse du symbole entry 
+--> donc entry symbole = entry point dans le kernel 
+--> readelf -s kernel.elf | grep entry  pour lister la table des symboles 
+--> ca donne :
+└─$ readelf -s kernel.elf | grep entry
+     8: 00000000     0 FILE    LOCAL  DEFAULT  ABS entry.o
+    34: 00303010     0 FUNC    GLOBAL DEFAULT    4 entry
+ 
+
+1. L'ors du démarage le noyau tp0 affiche la zone memoire qu'il occupe surtout : (`__kernel_start__`   `__kernel_end__` )
+__kernel_start__ = 0x302010
+__kernel_end__   = 0x303820
+
+sachant :
+
+SECTIONS
+{
+   . = 0x300000;
+   .mbh      : { KEEP(*(.mbh)) . = ALIGN(4);     } : phboot
+   .stack    : { KEEP(*(.stack))                 } : phstack
+
+   __kernel_start__ = .;
+
+   .idt_jmp  : { KEEP(*(.idt_jmp))               } : phsetup
+   .text     : { *(.text)                        } : phsetup
+   .rodata   : { *(.rodata)                      } : phsetup
+   .data     : { *(.data)                        } : phsetup
+   .bss      : { *(.bss COMMON)                  } : phsetup
+   /DISCARD/ : { *(.note* .indent .comment)      } : phsetup
+
+   __kernel_end__ = .;
+}
+
+Q1. A l'aide du [linker.lds](../utils/linker.lds) et de [entry.s](../kernel/core/entry.s), 
+déterminer la taille de la section `.mbh`  et `.stack` et en déduire d'où
+provient la valeur de point d'entrée à `0x302010` au lieu de `0x300000`.
+
+--> taille .mbh = 0xc
+--> taille .stack = 0x02000
+--> l'origine de 0x302010 cest : 0x300000 + 0xc + 0x02000 = 0x302010  et c'est la ou y'a le codeet les instructions 
+
+ 
+Apres le bootloader a ete execute il a commence a remplis des informations MBI avant que le kernel ai la main (include/mbi.h , include/grub_mbi.h , /kernel/include/info.h)
+et ces infos  peuvent etre accede par le champ mbi de l'objet global "info de type info_t dans /kernel/include/info.h" 
+ces infos mbi :
+-->  mbi->mmap_addr : contient l'adresse du premier objet de type multiboot_memory_map pour obtenir des infos sur la memoire  comme "mmap_length"
+
+
+Q2 . Compléter la fonction `tp()` de [tp.c](./tp.c) pour naviguer dans la
+structure `info` de telle sorte à pouvoir construire une cartographie mémoire
+comme celle ci-dessous et l'afficher dans les logs de debug de SECOS :**
+
+[0x0 - 0x9fbff] MULTIBOOT_MEMORY_AVAILABLE
+[0x9fc00 - 0x9ffff] MULTIBOOT_MEMORY_RESERVED
+[0xf0000 - 0xfffff] MULTIBOOT_MEMORY_RESERVED
+[0x100000 - 0x7fdffff] MULTIBOOT_MEMORY_AVAILABLE
+[0x7fe0000 - 0x7ffffff] MULTIBOOT_MEMORY_RESERVED
+[0xfffc0000 - 0xffffffff] MULTIBOOT_MEMORY_RESERVED
+
+Firmware --> Grub ( remplir la structure MBI) --> charger le kernel a hardcoded adress --> lancer kernel entry point code --> kernel prend la main . 
+
+
+
+__________________________________________________________________________________________________________________________________________________________
+							tp1 : segementation
+En mode protégé 32 bits, une adresse manipulée par le programme est logique : sélecteur:offset. Le CPU la transforme en adresse linéaire grâce à la segmentATION .
+
+ registre de segment          GDTR                    GDT (en mémoire)
+ (ex. DS = sélecteur)    ┌──────────────┐          ┌───────────────────┐
+┌──────────────────┐     │ base  ───────┼────────► │ 0 : descr. nul    │
+│ index │ TI │ RPL │     │ limite       │          │ 1 : descripteur   │
+└───┬──────────────┘     └──────────────┘          │ 2 : descripteur   │
+    │  index × 8 + base de la GDT                  │ 3 : ...           │
+    └─────────────────────────────────────────────►└───────────────────┘
+                                                        │
+                                      descripteur : base, limite, droits
+                                                        ▼
+                         adresse linéaire = base + offset
+
+
+
+
+
+il faut comprendre :
+--> selecteurs de segements 16 bits : ( index = offset dans la GDT , RPL/CPL = niveau de privilege ) CS, DS, ES, SS, FS, GS
+ 15                        3   2    1  0
+┌───────────────────────────┬────┬───────┐
+│          index            │ TI │  RPL  │
+└───────────────────────────┴────┴───────┘
+--> descripteurs de segements : ( entree dans la GDT ELLE DECRIT un segement , ou il commence , sa taille , ses droits ) cest une structure 
+- base : sur 32 bits definit adresse lineaire du debut de segement 
+- limite : 20 bits taille du segment (en octets ou en pages de 4 Ko selon G)
+- g GRANULARITE : 1 bit = 0 : limite en octets, 1 : limite en pages de 4 Ko
+- DPL 2 bits = NIveau de privilege du segement ( ring 0 noyau , ring 3 user )
+- s : 1 bit ( 1 = code/données, 0 = segment système )
+- Type : 4 bits : code , donnes 
+generalement la structure est la suivante :
+typedef struct {
+    uint16_t limit_15_0;
+    uint16_t base_15_0;
+    uint8_t  base_23_16;
+    uint8_t  type : 4;
+    uint8_t  s    : 1;
+    uint8_t  dpl  : 2;
+    uint8_t  p    : 1;
+    uint8_t  limit_19_16 : 4;
+    uint8_t  avl  : 1;
+    uint8_t  l    : 1;
+    uint8_t  d    : 1;
+    uint8_t  g    : 1;
+    uint8_t  base_31_24;
+} __attribute__((packed)) seg_desc_t;
+
+--> GDT (Global Descriptor Table) : C’est simplement un tableau de descripteurs, stocké en mémoire (dans ton kernel, c’est une variable globale).
+L’entrée 0 doit être le descripteur nul (obligatoire, un sélecteur 0x00 ne désigne aucun segment).
+Les entrées suivantes sont à toi : typiquement une entrée code ring 0, une entrée données ring 0, etc.
+
+xemple de GDT minimale (modèle « flat ») :
+
+Index	Rôle	Base	Limite	Type
+0	nul	0	0	-
+1	code ring 0	0x0	0xfffff (×4 Ko = 4 Go)	exécutable, lisible
+2	données ring 0	0x0	0xfffff (×4 Ko = 4 Go)	lecture/écriture
+
+Le modèle flat (base 0, limite 4 Go) fait que adresse linéaire = offset : la segmentation est là, mais elle ne modifie rien. C’est le cas actuel de ton kernel avec la GDT mise en place par GRUB.
+
+---> GDTR : le cpu ne sait ou est la table GDT en memoire du coup cette information  est stocke dans le GDTR 
+ 47                    16 15          0
+┌────────────────────────┬─────────────┐
+│  base (adresse linéaire│   limite    │
+│  de la GDT)            │ (taille - 1)│
+└────────────────────────┴─────────────┘
+base : adresse de la GDT en mémoire.
+limite : taille de la GDT en octets moins 1. Exemple : 3 entrées = 24 octets, donc limite = 23.
+La chaîne complète : sélecteur → (index) → entrée de la GDT, trouvée grâce au GDTR → descripteur → base + offset → adresse linéaire.
+
+adresse logique  →  adresse linéaire  →  adresse physique
+ (sélecteur:offset)   (segmentation)       (pagination)
+
+Adresse logique : ce que voit le programme, sélecteur:offset (ex. DS:0x1000).
+Adresse linéaire : le résultat de la segmentation. C’est un nombre de 32 bits.
+Adresse physique : l’adresse réellement envoyée à la RAM.
+
+DANS MON EXEMPLE : tant que la pagination est desactive alors adresse physique = adresse lineaire 
+
+NOTE Pour calculer adreese_lineaire = base ( dans selecteur de segement ) + offset ( index dans ds)
+- si modele flat :  base = 0x0 alors adresse_lineaire = offset ( index dans ds )
+- si non : adresse lineaire = base ( dans descripeur de segement  ) + offset ( index dans ds )
+- si pas de pagination alors : adresse_lineaire = adresse physique 
+exemple : pas de pagiination et par de modele flat avec DS = 0x10 (index 2, TI = 0, RPL = 0).
+Index	Rôle	       Base	 Limite	G
+0	nul	-	-	-
+1	code ring 0	0x0	0xfffff	1
+2	données	     0x00400000	0x0ffff	0
+Instruction : mov %ds:0x1234, %eax
+
+1.trouver le descripteur : adresse du descripteur  = base_GDTR + index * 8 = 0x305010
+2. reconstruire base et limite : Base = 0x00400000, éclatée dans le descripteur 
+base_15_0 = 0x0000
+base_23_16 = 0x40
+base_31_24 = 0x00
+base = (0x00 << 24) | (0x40 << 16) | 0x0000 = 0x00400000
+limit_19_0 = 0x0ffff
+3. verifier la limite :
+offset < limite --> ok 
+4. calculer adresse_lineaire = base + offset = 0x00400000 + 0x1234 = 0x00401234
+
+__________________________________________________________________________________________________________________________________________________________
+						Interruptions ( IDTR , idt )
+--> eXCEPTION : cest un interruption et pas l'inverse un exception est leve par l'unite arithmetique etlogique dans le CPU
+--> Interruption : evenement externe comme ( clavier , souris ) ou logiciel ( int n).
+Ce que fait le CPU quand l’interruption arrive ? Le CPU empile automatiquement, sans changement de privilège
+(haut de pile, adresses basses)
+  [esp]     EIP      ← adresse de retour
+  [esp+4]   CS
+  [esp+8]   EFLAGS
+(avant : la pile de la fonction interrompue)
+ESP et SS ne sont empilés que s’il y a un changement de niveau de privilège (ring 3 → ring 0), donc pas ici.
+Le CPU ne sauvegarde aucun registre général (eax, ebx...). C’est à toi de le faire (Q8).
+--> IDT = tableau en mémoire de descripteurs de 8 octets (int_desc_t), un par vecteur. Le descripteur du vecteur n est à base + n × 8.
+--> IDTR = registre CPU (limite 16 bits + base 32 bits, comme le GDTR) qui dit où est l’IDT. Il se lit avec sidt (macro get_idtr(), Q1) et se charge avec lidt.
+--> un descripteur gate contient :
+- l’offset du handler, coupé en deux morceaux de 16 bits (offset_1 et offset_2) ;
+- le sélecteur de segment de code à utiliser pour cette interruption .
+- le type (interrupt gate 0xe ou trap gate 0xf), le DPL et le bit P.
+
+RESUME :
+Le CPU a une table (l’IDT) avec 256 cases, numérotées de 0 à 255. Chaque case dit « quel code exécuter quand tel événement arrive ». Le numéro de vecteur est simplement le numéro de la case.
+IDT :  case 0 | case 1 | case 2 | case 3 | ... | case 6 | ... | case 13 | ... | case 255
+                                   ↑               ↑              ↑
+                                  #BP             #UD            #GP
+Quand un événement arrive, le CPU sait de quel numéro il s’agit, va lire la case correspondante dans l’IDT (base + numéro × 8) et saute au handler indiqué.
+
+NOTE : Les numéros 0 à 31 sont réservés par Intel
+Vecteur	Nom	Cause
+0	#DE	division par zéro
+3	#BP	instruction int3 (breakpoint)
+6	#UD	instruction invalide (le CPU ne comprend pas l’opcode)
+13	#GP	violation de protection (ex. mauvais sélecteur, accès hors limite de segment)
+14	#PF	faute de page
+Les numéros 32 à 255 sont libres : on les utilise pour les interruptions matérielles (clavier, timer) ou logicielles (int 0x80).
+exemple : 
+#BP (vecteur 3) : c’est le plus important ici. L’instruction int3 fait exactement « déclenche l’événement numéro 3 ».
+reseume :
+INTERRUPTION --> cpu repere numero de vecteur n --> base_IDTR + n * 16 --> lit descripteur du vecteur ( recupere selecteur de segement , offset du segement) --> utilise 
+selecteur de segement (index , privilege) --> base_GDT + index * 8 ( car chaque entree de segement fait 8 octets ) --> lit le descripteur du segement -->valide
+le segement --> recupere offset dans l'IDT  --> saute vers offset dans ce segement  
+
+
+	Mode réel	Mode protégé (32 bits)
+Registres	16 bits	32 bits
+Mémoire adressable	1 Mo	4 Go
+Adresse	segment × 16 + offset	base du descripteur + offset
+Segmentation	simple décalage, aucune protection	via GDT (base, limite, droits)
+Privilèges	aucun	4 niveaux (rings 0 à 3)
+Interruptions	IVT à l’adresse 0	IDT (pointée par l’IDTR)
+Pagination	non	possible
+________________________________________________________________________________________________________________________________________________________________
+									Les niveaux de privilèges : 
+

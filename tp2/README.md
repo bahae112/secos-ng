@@ -86,7 +86,7 @@ qu'elle puisse gérer l'exception #BP. Le but est de ne pas modifier
 **Q5 : Cette implémentation pousse le CPU à générer une faute. Pour comprendre
   pourquoi, à l'aide d'un outil de désassemblage comme `objdump -D`, lister
   les instructions, générées à la compilation, de la fonction `bp_handler()`. 
-  Quelle est la dernière instruction de cette fonction ? Quel est son
+  Quelle est la dernière instruction de cette fonction  ? Quel est son
   impact sur la pile ? Est-ce cohérent avec ce qui était sur la pile au
   moment de l'arrivée d'une interruption ?**
 

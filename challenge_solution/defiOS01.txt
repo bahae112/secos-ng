@@ -1,0 +1,73 @@
+[ MATÉRIEL ] 
+     │
+     ▼
+[ FIRMWARE ] (Ex: UEFI / BIOS / BootROM)
+     │ 
+     │ ──► Initialise la RAM et les composants de base
+     ▼
+[ BOOTLOADER ] (Ex: GRUB / Windows Boot Manager / U-Boot)
+     │
+     │ ──► Localise, vérifie et charge en mémoire vive (RAM)
+     ▼
+[ KERNEL ] (Ex: Noyau Linux / Noyau Windows NT)
+     │
+     │ ──► Initialise les pilotes (drivers) et gère le matériel
+     ▼
+[ SYSTEME D'EXPLOITATION (OS) ] (Ex: Windows / Ubuntu / Android)
+     │
+     │ ──► Lance l'interface utilisateur et les applications
+     ▼
+[ UTILISATEUR ]
+
+
+NOTE : kernel contient l'implémentation de quelques composants de base. ( les .c et .h) nottament ( segementation , stack , pagination , io , ) 
+NOTE : utils contient lensemble des configurations necessaire a la compilation .
+NOTE : Pour démarrer le noyau d'un TP en particulier, il suffit de recompiler le noyau (make), puis de le lancer avec make qemu. Par exemple pour le tp0 avec : cd tp0 && make clean all  && make qemu . 
+NOTE : qemu va alors demare une vm equipe d'un processeur x86 32 bits et ca demare sur une disquette qui contient le bootloader ce bootloeader est configure pour charger 
+le fichier kernel.elf depuis le disque dur HDD0 
+
+
+    tp0 : Démarrage
+    tp1 : Segmentation
+    tp2 : Interruptions et exceptions
+    tp3 : Niveau de privilèges
+    tp4 : Pagination
+    tp5 : Appels systèmes
+    tp_exam : OS complet comportant 2 applications
+
+Dans chacun des répertoires, le fichier README.md contient l'énoncé, et le fichier tp.c est celui dans lequel les développements sont attendus.
+
+1. secos-ng fournit un squelette de fonctionnalités noyau. Dans quel dossier se
+trouve leur implémentation ? kernel/core kernel/include
+2.En quel langage est codé secos-ng ? Quel est le compilateur utilisé par défaut ? language C et parfois assembleur . 
+3. A la compilation, par défaut, le binaire est-il compilé avec symboles de debug ?  les options de compilation sont configure dans "cat utils/config.mk "  
+CFLG_FP    := -mno-mmx -mno-sse -mno-sse2 -mno-sse3 -mno-ssse3 -mno-sse4.1 \
+              -mno-sse4.2 -mno-sse4 -mno-avx -mno-avx2 -mno-aes -mno-pclmul \
+              -mno-fsgsbase -mno-rdrnd -mno-f16c -mno-fma -mno-sse4a \
+              -mno-fma4 -mno-xop -mno-lwp -mno-3dnow -mno-popcnt \
+              -mno-abm -mno-bmi -mno-bmi2 -mno-lzcnt -mno-tbm
+CFLG_32    := -m32 -g -fno-pic
+CFLG_WRN   := -Wall -W -Werror
+CFLG_KRN   := -pipe -nostdlib -nostdinc -ffreestanding -fms-extensions -fno-stack-protector
+CFLG_REL   := -DRELEASE=\"secos-$(RELEASE)\"
+CFLAGS     := $(CFLG_WRN) $(CFLG_FP) $(CFLG_KRN) $(CFLG_32) $(CFLG_REL) 
+
+y'a l'option -g qui permet creer la table des symboles dans la compilation . 
+4.Quel outil permet d’exécuter le système d’exploitation secos-ng indépedem-
+ment du processeur réel ? l'outil c'est qemu qui charge une VM sur une disquette 
+
+
+
+Comprendre la localisation du point d'entrée : 
+Le point d'entrée d'un programme se définit par l'adresse à laquelle la première instruction va être lue et exécutée. 
+Dans le cas de kernel.elf, ce programme est linké grâce au LD-script linker.lds qui définit l'agencement mémoire du noyau lorsqu'il va être chargé par le bootloader GRUB. Notamment, ce linker spécifie en dur à quelle adresse l'ELF kernel.elf doit être chargé (0x300000) .
+SECTIONS
+{
+   . = 0x300000;
+}
+Cependant, readelf informe que le point d'entrée est à 0x303010
+
+(tp0)$ make qemu
+secos-a241db6-59e4545 (c) Airbus
+kernel mem [0x302010 - 0x305580]
+
