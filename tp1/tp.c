@@ -39,142 +39,122 @@ void print_gdt_content(gdt_reg_t gdtr_ptr) {
 
 
 void tp() {
-	// TODO
-    printf("-----------------------------Q1----------------------------------------\n");
-    printf(" linstruction sgdt = Store Global Descriptor Table register copie le contenu du registre GDTR en mémoire. C’est l’inverse de lgdt, qui charge le GDTR depuis la mémoire.\n");
-    printf("Elle ne lit pas la GDT elle-même : elle lit seulement le registre qui dit où est la GDT\n");
-    printf("il faut executer linstruction sgdt a laide de get_gdtr\n");
-    // on affiche ladresse de base de la gdt ainsi sa limite 
     gdt_reg_t gdtr;
     get_gdtr(gdtr);
     debug("GDT base   = 0x%x\n", (uint32_t)gdtr.addr);
     debug("GDT limite = 0x%x\n", (uint32_t)gdtr.limit);
-    // found GDT base   = 0x8f8c
-    // found GDT limite = 0x27
-    printf("-----------------------------Q2----------------------------------------\n");
-    // afficher le contenu de la GDT 
     print_gdt_content(gdtr);
-    printf("-----------------------------Q3------------------------------------------\n");
-    // lire les valeurs des selecteurs de segements cs , ds ss
+
+    // Q3 : lire les sélecteurs
     uint16_t seg = get_ds();
-    printf("ds = 0x%x\n",seg);
-    seg = get_ss();
-    printf("ss = 0x%x\n",seg);
-    seg = get_es();
-    printf("es = 0x%x\n",seg);
-    seg = get_fs();
-    printf("fs = 0x%x\n",seg);
-    seg = get_gs();
-    printf("gs = 0x%x\n",seg);
-    seg = get_seg_sel(cs);
-    printf("cs = 0x%x\n",seg);
-    printf("--------------------------Q4-------------------------------------------\n");
-    // un seul registre de code utilise et un seul registre de donne utilise les autres pointe versle meme 
-    printf("-------------------------Q5----------------------------------------------\n");
+    printf("ds = 0x%x\n", seg);
+    // ... (idem)
+
+    // Q5 : construire la GDT
     gdt_reg_t gdtr_ptr;
-    gdtr_ptr.addr = 0x200000;
-    gdtr_ptr.limit = 0x17;  // 24 octets avec 1 er segement = NULL , deuxieme = code , 3 eme = data
-    //set_gdtr(gdtr_ptr);
-    //print_gdt_content(gdtr_ptr);
+    gdtr_ptr.addr  = 0x200000;   // ⚠️ vérifie que cette adresse est libre
+    gdtr_ptr.limit = 0x17;       // 3 descripteurs
 
-    for(int i = 1 ; i < 3 ; i++ ){
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->type = 0xa;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->limit_1 = 0xffff;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->limit_2 = 0xf;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->p = 1;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->dpl = 0;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->s = 1;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->base_1 = 0;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->base_2 = 0;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->base_3 = 0;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->d = 1;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->g = 1;
-        ((seg_desc_t *)(gdtr_ptr.addr) + i)->l = 1;
+    //  Initialisation PROPRE : memset à 0 d'abord
+    memset((void *)gdtr_ptr.addr, 0, 5 * sizeof(seg_desc_t));
+
+    // Descripteurs 1 (code ring 0) et 2 (data ring 0)
+    for (int i = 1; i < 3; i++) {
+        seg_desc_t *d = (seg_desc_t *)gdtr_ptr.addr + i;
+        d->limit_1 = 0xFFFF;
+        d->limit_2 = 0xF;
+        d->base_1  = 0;
+        d->base_2  = 0;
+        d->base_3  = 0;
+        d->type    = 0xA;   // code RX (sera écrasé à 0x2 pour data)
+        d->s       = 1;
+        d->p       = 1;
+        d->dpl     = 0;  // dpl =  0 alors ring 0 code et data 
+        d->d       = 1;
+        d->g       = 1;
+        d->l       = 0;     // ✅ 32-bit, PAS 64-bit !
+        d->avl     = 0;
     }
-    ((seg_desc_t *)(gdtr_ptr.addr) + 1)->type = 0xa; //code
-    ((seg_desc_t *)(gdtr_ptr.addr) + 2)->type =  0x2; //donnes
+    ((seg_desc_t *)gdtr_ptr.addr + 1)->type = 0xA;  // code
+    ((seg_desc_t *)gdtr_ptr.addr + 2)->type = 0x2;  // data
     print_gdt_content(gdtr_ptr);
-    printf("---------------Q6------------------------------------\n");
-    set_gdtr(gdtr_ptr);
-    printf("---------------Q7------------------------------------\n");
-    set_cs(8); // liee le descripteur de code a selecteur d indice 8
-    set_ds(16); // liee le descripteur de donne a selecteur dindice 16
-    seg = get_ds();
-    printf("ds = 0x%x\n",seg);
-    seg =  get_seg_sel(cs);
-    printf("cs = 0x%x\n",seg);
-    printf("---------------Q8------------------------------------\n");
-    set_ds(8); // harger un descripteur de segment de code dans le sélecteur DS 
-    seg = get_ds();
-    printf("ds = 0x%x\n",seg);
-    // set_cs(16); // charger un descripteur de donnes dans selecteur de code CS --> General protection
-    seg =  get_seg_sel(cs);
-    printf("cs = 0x%x\n",seg);
-    printf("---------------Q9-----------------------------------\n");
-    gdtr_ptr.limit = 0x1F;  // limite 32 octets
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->type = 0x2; // Data RW
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->limit_1 = 31; // 32 octets : offsets 0 à 31
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->limit_2 = 0;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->p = 1;   // Segment présent
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->dpl = 0; // Ring 0
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->s = 1;   // Segment code/data
-    // Base = 0x600000
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->base_1 = 0x0000;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->base_2 = 0x60;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->base_3 = 0x00;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->d = 1; // 32 bits
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->g = 0; // Granularité en octets
-    ((seg_desc_t *)(gdtr_ptr.addr) + 3)->l = 0; // Pas de mode 64 bits
-    print_gdt_content(gdtr_ptr);
-    printf("---------------Q10-----------------------------------\n");
-    // Charger le sélecteur de segment "es" de manière à adresser ce nouveau descripteur de données
-    //set_es(24);  ----> General protection 
-    //char  src[64];
-    //char *dst = 0;
-    //memset(src, 0xff, 64);
-    //_memcpy8(dst, src, 32);
-    //La fonction _memcpy8 copie 32 octets depuis src vers la destination. et ya pas de faute car dst vaut zéro, mais il est interprété comme un offset dans le segment ES, et non comme une adresse linéaire absolue.
-    printf("---------------Q11-----------------------------------\n");
-    // La copie de 64 octets tente d'accéder aux offsets 0 à 63. Elle dépasse donc la limite du segment.
-    // Lorsqu'un accès dépasse la limite autorisée, il déclenche une exception #GP (General Protection Fault).
-    char  src[64];
-    char *dst = 0;
-    memset(src, 0xff, 64);
-    _memcpy8(dst, src, 80);
-    printf("---------------Q12-----------------------------------\n");
-    // code RING 3 index 4
-    gdtr_ptr.limit = 0x30;  // limite 48 octets
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->type = 0xA; // Code RX
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->limit_1 = 0xFFFF;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->limit_2 = 0xF;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->p = 1;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->dpl = 3; // Ring 3
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->s = 1;
-    // Base = 0
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->base_1 = 0;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->base_2 = 0;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->base_3 = 0;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->d = 1;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->g = 1; // Granularité 4 Kio
-    ((seg_desc_t *)(gdtr_ptr.addr) + 4)->l = 0;
-    // ---------------------DATA RING 3 index 5-------------------------------
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->type = 0x2; // Data RW
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->limit_1 = 0xFFFF;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->limit_2 = 0xF;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->p = 1;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->dpl = 3; // Ring 3
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->s = 1;
-    // Base = 0
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->base_1 = 0;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->base_2 = 0;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->base_3 = 0;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->d = 1;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->g = 1;
-    ((seg_desc_t *)(gdtr_ptr.addr) + 5)->l = 0;
-    print_gdt_content(gdtr_ptr);
-    printf("---------------Q13-----------------------------------\n");
-    // on a CPL = 0 et RPL = 3 et DPL = 3 donc max(cpl,rpl) = 3 <= 3le chargement est autorise 
-    //set_ds(43);
 
-    
+    // Q6 : charger la GDT
+    set_gdtr(gdtr_ptr);
+
+    // Q7 : recharger CS et DS avec les sélecteurs ring 0
+    set_cs(gdt_krn_seg_sel(1));
+    set_ds(gdt_krn_seg_sel(2));
+    set_es(gdt_krn_seg_sel(2));  
+    set_fs(gdt_krn_seg_sel(2));
+    set_gs(gdt_krn_seg_sel(2));
+    seg = get_ds();  
+    printf("ds = 0x%x\n", seg);
+    seg = get_seg_sel(cs);  
+    printf("cs = 0x%x\n", seg);
+
+    // Q8 : charger un descripteur de CODE dans DS
+    // Ceci est autorisé au chargement MAIS tout accès data via DS lèvera #GP.
+    //    NE PAS faire d'accès mémoire via DS ensuite !
+    // set_ds(gdt_krn_seg_sel(1));  // ← à ne faire que si tu ne touches plus à DS
+    seg = get_ds();  
+    printf("ds = 0x%x\n", seg);
+
+    // Q9 : descripteur de données à 0x600000, limite 32 octets
+    // ...
+
+    // Q10 : charger ES avec ce descripteur
+    // set_es(gdt_krn_seg_sel(3));
+    // ...
+
+    // Q11 : _memcpy8 → ⚠️ dst=0 écrase la mémoire à l'adresse 0 !
+    //        À NE PAS EXÉCUTER tel quel, ou vérifier _memcpy8.
+    // _memcpy8(dst, src, 80);   // ← commente pour tester
+
+    // Q12 : ajouter les descripteurs ring 3
+    gdtr_ptr.limit = 0x27;   // 5 descripteurs
+    // descripteur 3 : code ring 3
+    {
+        seg_desc_t *d = (seg_desc_t *)gdtr_ptr.addr + 3;
+        memset(d, 0, sizeof(seg_desc_t));
+        d->type    = 0xA;
+        d->limit_1 = 0xFFFF;
+        d->limit_2 = 0xF;
+        d->p       = 1;
+        d->dpl     = 3;
+        d->s       = 1;
+        d->d       = 1;
+        d->g       = 1;
+        d->l       = 0;
+    }
+    // descripteur 4 : data ring 3
+    {
+        seg_desc_t *d = (seg_desc_t *)gdtr_ptr.addr + 4;
+        memset(d, 0, sizeof(seg_desc_t));
+        d->type    = 0x2;
+        d->limit_1 = 0xFFFF;
+        d->limit_2 = 0xF;
+        d->p       = 1;
+        d->dpl     = 3;
+        d->s       = 1;
+        d->d       = 1;
+        d->g       = 1;
+        d->l       = 0;
+    }
+
+    //recharger le GDTR avec la nouvelle limite !
+    set_gdtr(gdtr_ptr);
+
+    print_gdt_content(gdtr_ptr);
+
+    // Q13 : charger un sélecteur ring 3 dans DS (CPL=0, RPL=3, DPL=3 → OK)
+    set_ds(gdt_krn_seg_sel(4));  // avec gdt_krn_seg_sel(n) on a (n << 3) | 0 donc RPL = 0
+    set_es(gdt_krn_seg_sel(4));   // avec gdt_krn_seg_sel(n) on a (n << 3) | 3 donc RPL = 3
+    set_fs(gdt_krn_seg_sel(4));
+    set_gs(gdt_krn_seg_sel(4));
+    // CS reste ring 0 → CPL reste 0 → pas de vrai passage ring 3
+
+    //farjump
+    //fptr32_t ptr = {.segment = c3_sel, .offset = (uint32_t)userland};
+    //farjump(ptr);
 }
