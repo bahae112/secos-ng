@@ -52,7 +52,7 @@ void tp() {
 
     // Q5 : construire la GDT
     gdt_reg_t gdtr_ptr;
-    gdtr_ptr.addr  = 0x200000;   // ⚠️ vérifie que cette adresse est libre
+    gdtr_ptr.addr  = 0x200000;   //  vérifie que cette adresse est libre
     gdtr_ptr.limit = 0x17;       // 3 descripteurs
 
     //  Initialisation PROPRE : memset à 0 d'abord
@@ -72,7 +72,7 @@ void tp() {
         d->dpl     = 0;  // dpl =  0 alors ring 0 code et data 
         d->d       = 1;
         d->g       = 1;
-        d->l       = 0;     // ✅ 32-bit, PAS 64-bit !
+        d->l       = 0;     //  32-bit, PAS 64-bit !
         d->avl     = 0;
     }
     ((seg_desc_t *)gdtr_ptr.addr + 1)->type = 0xA;  // code
@@ -156,5 +156,5 @@ void tp() {
 
     //farjump
     //fptr32_t ptr = {.segment = c3_sel, .offset = (uint32_t)userland};
-    farjump(ptr);
+    //farjump(ptr);
 }
