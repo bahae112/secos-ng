@@ -156,5 +156,5 @@ void tp() {
 
     //farjump
     //fptr32_t ptr = {.segment = c3_sel, .offset = (uint32_t)userland};
-    //farjump(ptr);
+    farjump(ptr);
 }
