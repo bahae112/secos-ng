@@ -136,5 +136,8 @@ void tp() {
 	printf("Adresse 0x700000 : %s\n", (char*)0x700000);
 	printf("Adresse 0x7ff000 : %s\n", (char*)0x7ff000);
 
+	// Q9 
+	//pgd_ptr[0].p = 0;
+	
 
 }
