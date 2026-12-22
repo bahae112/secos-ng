@@ -1,8 +1,27 @@
 /* GPLv2 (c) Airbus */
 #include <debug.h>
 #include <segmem.h>
+#include <pagemem.h>
 
 static tss_t tss;
+
+/*
+Initier la PGD
+*/
+void setup_pagination()
+{
+	// reserver de l'espace pour une PDE de 1024 entrées
+	static pde32_t table_pdg[1024] __attribute__((aligned(4096)));
+	static pte32_t table_ptb[1024] __attribute__((aligned(4096)));
+	debug("linking PDG with PTB \n");
+	pg_set_entry(&table_pdg[0], PG_KRN | PG_RW, page_get_nr(table_ptb));
+
+	for (uint32_t i = 0; i < 1024; i++)
+	{
+		uint32_t addr = i * PAGE_SIZE;
+		pg_set_entry(&table_ptb[i], PG_KRN | PG_RW, page_get_nr(addr));
+	}
+}
 
 void setup_tss()
 {
@@ -115,4 +134,7 @@ void tp()
 	debug("chargement de la GDT...\n");
 	setup_gdt();
 	debug("Chargement de la GDT success\n");
+	debug("Setting up pagination ...\n");
+	setup_pagination();
+	debug("pagination set succesfully\n");
 }
