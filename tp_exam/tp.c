@@ -2,6 +2,7 @@
 #include <debug.h>
 #include <segmem.h>
 #include <pagemem.h>
+#include <cr.h>
 
 static tss_t tss;
 
@@ -21,6 +22,9 @@ void setup_pagination()
 		uint32_t addr = i * PAGE_SIZE;
 		pg_set_entry(&table_ptb[i], PG_KRN | PG_RW, page_get_nr(addr));
 	}
+	debug("activation de la pagination...\n");
+	set_cr3(table_pdg);
+	set_cr0(get_cr0() | CR0_PG);
 }
 
 void setup_tss()
@@ -136,5 +140,5 @@ void tp()
 	debug("Chargement de la GDT success\n");
 	debug("Setting up pagination ...\n");
 	setup_pagination();
-	debug("pagination set succesfully\n");
+	debug("pagination activé\n");
 }
