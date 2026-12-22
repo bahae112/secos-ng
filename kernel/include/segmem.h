@@ -142,18 +142,18 @@ typedef struct local_descriptor_table_register
 */
 typedef struct task_state_segment_stack
 {
-   uint32_t esp;
-   uint16_t ss;
-   uint16_t pad;
+   uint32_t esp;  /* Sommet de la pile a utiliser au changement de privilege */
+   uint16_t ss;   /* Selecteur du segment de pile correspondant */
+   uint16_t pad;  /* Bits reserves */
 
 } __attribute__((packed)) tss_stack_t;
 
 typedef struct task_state_segment_maps
 {
-   uint16_t addr;
-   uint8_t  intr[32];
-   uint8_t  io[8192];
-   uint8_t  boundary;
+   uint16_t addr;      /* Offset du bitmap d'E/S depuis la base de la TSS */
+   uint8_t  intr[32];  /* Bitmap de redirection d'interruptions en mode virtual-8086 */
+   uint8_t  io[8192];  /* Permissions des 65536 ports d'E/S (1 = interdit) */
+   uint8_t  boundary;  /* Octet final du bitmap d'E/S, normalement 0xff */
 
 } __attribute__((packed)) tss_maps_t;
 
@@ -161,12 +161,12 @@ typedef union task_state_segment_trap
 {
    struct
    {
-      uint16_t on:1;   /* #DB on task switch */
-      uint16_t pad:15;
+      uint16_t on:1;   /* Demande une exception #DB apres un changement de tache materiel */
+      uint16_t pad:15; /* Bits reserves */
 
    } __attribute__((packed));
 
-   uint16_t    raw;
+   uint16_t    raw; /* Valeur brute des 16 bits */
 
 } __attribute__((packed)) tss_trap_t;
 
@@ -175,26 +175,27 @@ typedef union task_state_segment_trap
 */
 typedef struct task_state_segment
 {
-   uint16_t     back_link, r1;
+   uint16_t     back_link, r1; /* Selecteur de la TSS precedente, r1 reserve */
 
-   tss_stack_t  s0;
-   tss_stack_t  s1;
-   tss_stack_t  s2;
+   tss_stack_t  s0; /* Pile ring 0 : SS0 et ESP0, utilises pour entrer dans le noyau */
+   tss_stack_t  s1; /* Pile ring 1 : SS1 et ESP1 */
+   tss_stack_t  s2; /* Pile ring 2 : SS2 et ESP2 */
 
-   uint32_t     cr3;
-   uint32_t     eip;
-   eflags_reg_t eflags;
-   gpr_t        gpr;
-   uint16_t     es, r5;
-   uint16_t     cs, r6;
-   uint16_t     ss, r7;
-   uint16_t     ds, r8;
-   uint16_t     fs, r9;
-   uint16_t     gs, r10;
-   uint16_t     ldt, r11;
+   /* Contexte CPU utilise lors d'un changement de tache materiel. */
+   uint32_t     cr3;     /* Adresse physique du repertoire de pages et ses flags */
+   uint32_t     eip;     /* Adresse de l'instruction a executer */
+   eflags_reg_t eflags;  /* Flags et etat du processeur */
+   gpr_t        gpr;     /* Registres generaux : EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI */
+   uint16_t     es, r5;  /* Selecteur de segment supplementaire, r5 reserve */
+   uint16_t     cs, r6;  /* Selecteur du segment de code, r6 reserve */
+   uint16_t     ss, r7;  /* Selecteur du segment de pile, r7 reserve */
+   uint16_t     ds, r8;  /* Selecteur du segment de donnees, r8 reserve */
+   uint16_t     fs, r9;  /* Selecteur de segment supplementaire, r9 reserve */
+   uint16_t     gs, r10; /* Selecteur de segment supplementaire, r10 reserve */
+   uint16_t     ldt, r11; /* Selecteur de la LDT, r11 reserve */
 
-   tss_trap_t   trap;
-   tss_maps_t   maps;
+   tss_trap_t   trap; /* Controle de l'exception de debug lors d'un changement de tache */
+   tss_maps_t   maps; /* Offset et bitmaps de permissions */
 
 } __attribute__((packed)) tss_t;
 

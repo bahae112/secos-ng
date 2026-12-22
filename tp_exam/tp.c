@@ -2,19 +2,30 @@
 #include <debug.h>
 #include <segmem.h>
 
+static tss_t tss;
+
+void setup_tss()
+{
+	// reserver espace d'une page kernel
+	static uint8_t kernel_stack[4096] __attribute__((aligned(4096)));
+	tss.s0.ss = gdt_krn_seg_sel(2);
+	tss.s0.esp = (uint32_t)(kernel_stack + 4096); // pile augmente vers address plus faible donc esp est dans la fin de la page.
+	tss.maps.addr = sizeof(tss);				  // pour interdire aux tâches ring 3 les accès directs aux ports d'E/S.
+}
+
 /*
-Initie la GDT en mode FLAT avec 4 entrées
+Initie la GDT en mode FLAT avec 4 entrées + TSS
 remplis les segements kernels
 */
 void setup_gdt()
 {
 
 	// reserver les descripteurs (GDT est aligné sur une page 4096)
-	static seg_desc_t table[5] __attribute__((aligned(4096)));
+	static seg_desc_t table[6] __attribute__((aligned(4096)));
 	gdt_reg_t reg;
 	gdt_reg_t *gdtr = &reg;
 
-	gdtr->limit = 5 * 8 - 1;	  // chaque ligne a 8 octets
+	gdtr->limit = 6 * 8 - 1;	  // chaque ligne a 8 octets
 	gdtr->addr = (offset_t)table; // addr de base de la GDT
 
 	// 1 segments SEG_DESC_CODE_XR
@@ -69,11 +80,34 @@ void setup_gdt()
 	gdtr->desc[4].dpl = 3;	  // ring 3
 	gdtr->desc[4].type = 0x2; // donner RW
 
+	debug("Setting up TSS \n");
+	// 5 segment TSS
+	offset_t tss_addr = (offset_t)&tss;
+	uint32_t tss_limit = sizeof(tss) - 1;
+	gdtr->desc[5].limit_1 = tss_limit & 0xffff;
+	gdtr->desc[5].limit_2 = (tss_limit >> 16) & 0xf;
+	gdtr->desc[5].base_1 = tss_addr & 0xffff;
+	gdtr->desc[5].base_2 = (tss_addr >> 16) & 0xff;
+	gdtr->desc[5].base_3 = (tss_addr >> 24) & 0xff;
+	gdtr->desc[5].g = 0;
+	gdtr->desc[5].d = 0;
+	gdtr->desc[5].s = 0;
+	gdtr->desc[5].p = 1;
+	gdtr->desc[5].l = 0;
+	gdtr->desc[5].avl = 0;
+	gdtr->desc[5].dpl = 0;
+	gdtr->desc[5].type = SEG_DESC_SYS_TSS_AVL_32;
+
 	set_gdtr(reg);
 
 	// remplir les segments necessaire :
 	set_cs(gdt_krn_seg_sel(1));
 	set_ds(gdt_krn_seg_sel(2));
+	setup_tss();
+	set_tr(gdt_krn_seg_sel(5));
+	uint16_t tr;
+	get_tr(tr);
+	debug("TSS set successfully at 0x%x \n", tr);
 }
 
 void tp()
