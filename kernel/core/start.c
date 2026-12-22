@@ -7,21 +7,21 @@
 #include <info.h>
 
 volatile const uint32_t __mbh__ mbh[] = {
-   MBH_MAGIC,
-   MBH_FLAGS,
-   (uint32_t)-(MBH_MAGIC+MBH_FLAGS),
+    MBH_MAGIC,
+    MBH_FLAGS,
+    (uint32_t)-(MBH_MAGIC + MBH_FLAGS),
 };
 
-static info_t __info __attribute__ ((aligned(16)));
-       info_t *info = &__info;
+static info_t __info __attribute__((aligned(16)));
+info_t *info = &__info;
 
 void __attribute__((regparm(1))) start(mbi_t *mbi)
 {
    info->mbi = mbi;
 
-   pic_init();
-   uart_init();
-   intr_init();
+   pic_init();  // controlleure d'interruptions
+   uart_init(); // pour affichage
+   intr_init(); // initie l'IDT -> look at intr.c
    debug("\n" RELEASE " (c) Airbus\n");
 
    tp();
