@@ -13,6 +13,9 @@ extern uint8_t __user_end[];
 #define SHARED_VA_T1 0x007FE000
 #define SHARED_VA_T2 0x007FF000
 
+/* definition des adresses virtuelles pour user1 et user2 pour les piles utilisateurs */
+#define USER_STACK_VA 0x007FC000
+
 /* Shared Page */
 static uint8_t shared_page[4096] __attribute__((aligned(4096)));
 
@@ -95,11 +98,16 @@ void setup_user_stacks(void)
 {
 	debug("Initialisation des piles utilisateur\n");
 
-	// Sommet de la pile utilisateur de T1
-	user_esp_t1 = (uint32_t)(user_stack_t1 + 4096);
+	uint32_t phys_t1 = (uint32_t) user_stack_t1;
+	uint32_t phys_t2 = (uint32_t) user_stack_t2;
 
-	// sommet de la pile utilisateur T2 
-    user_esp_t2 = (uint32_t)(user_stack_t2 + 4096);
+	// mapping de la pile user1 et user2 ( 4 KB )
+	pg_set_entry(&ptb_t1[1][1020],PG_USR | PG_RW,page_get_nr(phys_t1));
+	pg_set_entry(&ptb_t2[1][1020],PG_USR | PG_RW,page_get_nr(phys_t2));
+	
+	// Meme sommet virtuel pour les deux taches
+	user_esp_t1 = USER_STACK_VA + PAGE_SIZE;
+    user_esp_t2 = USER_STACK_VA + PAGE_SIZE;
 }
 
 /*
