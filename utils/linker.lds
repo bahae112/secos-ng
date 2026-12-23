@@ -27,4 +27,22 @@ SECTIONS
    /DISCARD/ : { *(.note* .indent .comment)      } : phsetup
 
    __kernel_end__ = .;
+   
+   /* Code utilisateur à 4 Mio */
+   . = 0x400000;
+
+   .user :
+   {
+      . = ALIGN(4096);
+      __user_start = .;
+
+      KEEP(*(.user))
+      KEEP(*(.user.*))
+
+      . = ALIGN(4096);
+      __user_end = .;
+   } : phsetup
+
+   /DISCARD/ : { *(.note* .indent .comment) } : phsetup
+
 }
