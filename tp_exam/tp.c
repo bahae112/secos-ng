@@ -3,7 +3,8 @@
 #include <segmem.h>
 #include <pagemem.h>
 #include <cr.h>
-#define NB_PTB 2  // pour mapper kernel qui fait 3 MO et le code .user qui fait 4 MO 
+#include <intr.h>
+#define NB_PTB 2 // pour mapper kernel qui fait 3 MO et le code .user qui fait 4 MO (une ptb ne mappe que 4Mo)
 
 static tss_t tss;
 extern uint8_t __user_start[];
@@ -41,77 +42,89 @@ static uint8_t user_stack_t2[4096] __attribute__((aligned(4096)));
 uint32_t user_esp_t1;
 uint32_t user_esp_t2;
 
-
 /*
-	TASKS 
+	TASKS
 */
 
-void user1(void){
-	while(1){
+void user1(void)
+{
+	while (1)
+	{
 		/* T1 ecris dans dans la page partage */
 	}
 }
-void user2(void){
-	while(1){
+void user2(void)
+{
+	while (1)
+	{
 		/* T2 lit depuis le compteur et appel sys_counter() */
 	}
 }
 
 /*
-	setup pagination pour T1 et T2 
+	setup pagination pour T1 et T2
+	ptb[0] => kernel
+	ptb[1] => user space
 */
-void setup_pagination_v1(){
-	debug(" setup PGD user1 et user2 And mapping");
+void setup_pagination_v1()
+{
+	debug(" setup PGD user1 et user2 And mapping\n");
 
 	// user_start - user_end
-	uint32_t start = (uint32_t) __user_start;
-	uint32_t end   = (uint32_t) __user_end; 
-	
-	// pour user1
-	pg_set_entry(&pgd_t1[0], PG_KRN | PG_RW, page_get_nr(ptb_t1[0])); 
-	pg_set_entry(&pgd_t1[1], PG_USR | PG_RW, page_get_nr(ptb_t1[1])); 
+	uint32_t start = (uint32_t)__user_start;
+	uint32_t end = (uint32_t)__user_end;
 
-	// pour user2
-	pg_set_entry(&pgd_t2[0], PG_KRN | PG_RW, page_get_nr(ptb_t2[0])); 
-	pg_set_entry(&pgd_t2[1], PG_USR | PG_RW, page_get_nr(ptb_t2[1])); 
+	// pour user1 liking pgd <-> ptb
+	pg_set_entry(&pgd_t1[0], PG_KRN | PG_RW, page_get_nr(ptb_t1[0]));
+	pg_set_entry(&pgd_t1[1], PG_USR | PG_RW, page_get_nr(ptb_t1[1]));
+
+	// pour user2 liking pgd <-> ptb
+	pg_set_entry(&pgd_t2[0], PG_KRN | PG_RW, page_get_nr(ptb_t2[0]));
+	pg_set_entry(&pgd_t2[1], PG_USR | PG_RW, page_get_nr(ptb_t2[1]));
 
 	// mapper kernel dans tache user1 et user2
-	for( uint32_t i = 0 ; i < 1024 ; i++ ){   
+	for (uint32_t i = 0; i < 1024; i++)
+	{
 		uint32_t addr = i * PAGE_SIZE;
 		pg_set_entry(&ptb_t1[0][i], PG_KRN | PG_RW, page_get_nr(addr));
 		pg_set_entry(&ptb_t2[0][i], PG_KRN | PG_RW, page_get_nr(addr));
 	}
 
-	// mapper user1 et user2 
-	for( uint32_t addr = start ; addr < end ; addr += PAGE_SIZE ){
-		uint32_t index = ( addr >> 12 ) & 0x3FF;
-		pg_set_entry(&ptb_t1[1][index], PG_USR , page_get_nr(addr));
-		pg_set_entry(&ptb_t2[1][index], PG_USR , page_get_nr(addr));
+	// mapper user1 et user2
+	for (uint32_t addr = start; addr < end; addr += PAGE_SIZE)
+	{
+		uint32_t index = (addr >> 12) & 0x3FF;
+		pg_set_entry(&ptb_t1[1][index], PG_USR, page_get_nr(addr));
+		pg_set_entry(&ptb_t2[1][index], PG_USR, page_get_nr(addr));
 	}
+	debug("T1 PGD = %p, T2 PGD = %p\n", (void *)pgd_t1, (void *)pgd_t2);
+	debug("Kernel identity mapped: 0x00000000 - 0x003fffff\n");
+	debug("User code identity mapped: 0x%x - 0x%x\n", start, end - 1);
 }
 
-
 /*
-	setup user stacks 
+	setup user stacks
 */
 void setup_user_stacks(void)
 {
 	debug("Initialisation des piles utilisateur\n");
 
-	uint32_t phys_t1 = (uint32_t) user_stack_t1;
-	uint32_t phys_t2 = (uint32_t) user_stack_t2;
+	uint32_t phys_t1 = (uint32_t)user_stack_t1;
+	uint32_t phys_t2 = (uint32_t)user_stack_t2;
 
 	// mapping de la pile user1 et user2 ( 4 KB )
-	pg_set_entry(&ptb_t1[1][1020],PG_USR | PG_RW,page_get_nr(phys_t1));
-	pg_set_entry(&ptb_t2[1][1020],PG_USR | PG_RW,page_get_nr(phys_t2));
-	
+	pg_set_entry(&ptb_t1[1][1020], PG_USR | PG_RW, page_get_nr(phys_t1));
+	pg_set_entry(&ptb_t2[1][1020], PG_USR | PG_RW, page_get_nr(phys_t2));
+
 	// Meme sommet virtuel pour les deux taches
 	user_esp_t1 = USER_STACK_VA + PAGE_SIZE;
-    user_esp_t2 = USER_STACK_VA + PAGE_SIZE;
+	user_esp_t2 = USER_STACK_VA + PAGE_SIZE;
+	debug("T1 user stack: VA=0x%x PA=0x%x ESP=0x%x\n", USER_STACK_VA, phys_t1, user_esp_t1);
+	debug("T2 user stack: VA=0x%x PA=0x%x ESP=0x%x\n", USER_STACK_VA, phys_t2, user_esp_t2);
 }
 
 /*
-	setup TSS 
+	setup TSS
 */
 void setup_tss_v1()
 {
@@ -120,45 +133,25 @@ void setup_tss_v1()
 	tss.s0.ss = gdt_krn_seg_sel(2);
 
 	// Pile noyau initiale de T1
-    tss.s0.esp = (uint32_t)(kernel_stack_t1 + 4096);
+	tss.s0.esp = (uint32_t)(kernel_stack_t1 + 4096);
 
 	tss.maps.addr = sizeof(tss);
-
-}
-
-/* 
-	Setup shared page 
-*/
-void setup_shared_page(void)
-{
-	uint32_t phys = (uint32_t) shared_page;
-
-	// T1 : VA 0x007FE000 -> page physique shared_page 
-    pg_set_entry(&ptb_t1[1][1022],PG_USR | PG_RW,page_get_nr(phys));
-
-	// T2 : VA 0x007FF000 -> page physique shared_page 
-    pg_set_entry(&ptb_t2[1][1023],PG_USR | PG_RW,page_get_nr(phys));
+	debug("TSS: SS0=0x%x ESP0=0x%x\n", tss.s0.ss, tss.s0.esp);
 }
 
 /*
-Initier la PGD
+	Setup shared page
 */
-void setup_pagination()
+void setup_shared_page(void)
 {
-	// reserver de l'espace pour une PDE de 1024 entrées
-	static pde32_t table_pdg[1024] __attribute__((aligned(4096)));
-	static pte32_t table_ptb[1024] __attribute__((aligned(4096)));
-	debug("linking PDG with PTB \n");
-	pg_set_entry(&table_pdg[0], PG_KRN | PG_RW, page_get_nr(table_ptb));
+	uint32_t phys = (uint32_t)shared_page;
 
-	for (uint32_t i = 0; i < 1024; i++)
-	{
-		uint32_t addr = i * PAGE_SIZE;
-		pg_set_entry(&table_ptb[i], PG_KRN | PG_RW, page_get_nr(addr));
-	}
-	debug("activation de la pagination...\n");
-	set_cr3(table_pdg);
-	set_cr0(get_cr0() | CR0_PG);
+	// T1 : VA 0x007FE000 -> page physique shared_page
+	pg_set_entry(&ptb_t1[1][1022], PG_USR | PG_RW, page_get_nr(phys));
+
+	// T2 : VA 0x007FF000 -> page physique shared_page
+	pg_set_entry(&ptb_t2[1][1023], PG_USR | PG_RW, page_get_nr(phys));
+	debug("Shared page: PA=0x%x T1 VA=0x%x T2 VA=0x%x\n", phys, SHARED_VA_T1, SHARED_VA_T2);
 }
 
 void setup_tss()
@@ -168,6 +161,32 @@ void setup_tss()
 	tss.s0.ss = gdt_krn_seg_sel(2);
 	tss.s0.esp = (uint32_t)(kernel_stack + 4096); // pile augmente vers address plus faible donc esp est dans la fin de la page.
 	tss.maps.addr = sizeof(tss);				  // pour interdire aux tâches ring 3 les accès directs aux ports d'E/S.
+	debug("TSS: SS0=0x%x ESP0=0x%x\n", tss.s0.ss, tss.s0.esp);
+}
+
+/*
+Set up context pour les taches
+*/
+void setup_task_contexts()
+{
+	debug("Initialisation des contextes des taches\n");
+	int_ctx_t *context1 = (int_ctx_t *)(kernel_stack_t1 + PAGE_SIZE - sizeof(int_ctx_t));
+	context1->eip.raw = (uint32_t)user1;
+	context1->cs.raw = gdt_usr_seg_sel(3); // stack USR pour code
+	context1->ss.raw = gdt_usr_seg_sel(4);
+	context1->esp.raw = user_esp_t1;
+	context1->eflags.raw = EFLAGS_IF | 0x2; // activer les interuption + bit set 1 reservée.
+	debug("T1 context=%p EIP=0x%x ESP=0x%x CS=0x%x SS=0x%x EFLAGS=0x%x\n",
+		  (void *)context1, context1->eip.raw, context1->esp.raw, context1->cs.raw, context1->ss.raw, context1->eflags.raw);
+
+	int_ctx_t *context2 = (int_ctx_t *)(kernel_stack_t2 + PAGE_SIZE - sizeof(int_ctx_t));
+	context2->eip.raw = (uint32_t)user2;
+	context2->cs.raw = gdt_usr_seg_sel(3);
+	context2->ss.raw = gdt_usr_seg_sel(4);
+	context2->esp.raw = user_esp_t2;
+	context2->eflags.raw = EFLAGS_IF | 0x2;
+	debug("T2 context=%p EIP=0x%x ESP=0x%x CS=0x%x SS=0x%x EFLAGS=0x%x\n",
+		  (void *)context2, context2->eip.raw, context2->esp.raw, context2->cs.raw, context2->ss.raw, context2->eflags.raw);
 }
 
 /*
@@ -273,12 +292,12 @@ void tp()
 	setup_gdt();
 	debug("Chargement de la GDT success\n");
 	debug("Setting up pagination ...\n");
-	setup_pagination();
+	setup_pagination_v1();
+	setup_user_stacks();
+	setup_task_contexts();
+	setup_shared_page();
+	set_cr3(pgd_t1);
+	set_cr0(get_cr0() | CR0_PG);
 	debug("pagination activé\n");
-	// setup_gdt();
-	// setup_pagination_v1();
-	// setup_user_stacks();
-	// setup_shared_page();
-	// set_cr3(pgd_t1);
-    // set_cr0(get_cr0() | CR0_PG);
+	debug("Active paging: CR3=0x%x CR0=0x%x\n", get_cr3(), get_cr0());
 }
