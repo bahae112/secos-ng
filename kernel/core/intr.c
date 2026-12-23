@@ -23,7 +23,9 @@ void intr_init()
    //  chaque routine est esapcé de 16 oct
    for (i = 0; i < IDT_NR_DESC; i++, isr += IDT_ISR_ALGN)
       build_int_desc(&IDT[i], gdt_krn_seg_sel(1), isr);
-
+   
+   /* Autoriser les appels depuis Ring 3 */
+   IDT[0x80].dpl = 3;
    idtr.desc = IDT;
    idtr.limit = sizeof(IDT) - 1;
    set_idtr(idtr);
@@ -34,8 +36,27 @@ int_ctx_t *__regparm__(1) intr_hdlr(int_ctx_t *ctx)
 {
    uint8_t vector = ctx->nr.blow;
 
+   /* IRQ0 : horloge */
    if (vector == 32)
       return schedule(ctx);
+
+   /* 0x80 : appel système sys_counter */
+   if (vector == 0x80)
+   {
+      static uint32_t last_counter = 0;
+   
+      uint32_t *user_counter =(uint32_t *)ctx->gpr.eax.raw;
+   
+      uint32_t current_counter = *user_counter;
+   
+      if (current_counter != last_counter)
+      {
+           debug("Counter = %u\n", current_counter);
+           last_counter = current_counter;
+      }
+   
+      return ctx;
+   }
 
    debug("\nIDT event\n"
          " . int    #%d\n"
