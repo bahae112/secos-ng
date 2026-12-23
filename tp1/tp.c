@@ -36,8 +36,6 @@ void print_gdt_content(gdt_reg_t gdtr_ptr) {
     }
 }
 
-
-
 void tp() {
     gdt_reg_t gdtr;
     get_gdtr(gdtr);
@@ -93,23 +91,28 @@ void tp() {
     seg = get_seg_sel(cs);  
     printf("cs = 0x%x\n", seg);
 
-    // Q8 : charger un descripteur de CODE dans DS
-    // Ceci est autorisé au chargement MAIS tout accès data via DS lèvera #GP.
-    //    NE PAS faire d'accès mémoire via DS ensuite !
-    // set_ds(gdt_krn_seg_sel(1));  // ← à ne faire que si tu ne touches plus à DS
+    /*
+            Q8 : charger un descripteur de CODE dans DS
+            Ceci est autorisé au chargement MAIS tout accès data via DS lèvera #GP.
+            NE PAS faire d'accès mémoire via DS ensuite !
+            set_ds(gdt_krn_seg_sel(1));  // ← à ne faire que si tu ne touches plus à DS
+    */
+
     seg = get_ds();  
     printf("ds = 0x%x\n", seg);
+    /*
+        Q9 : descripteur de données à 0x600000, limite 32 octets
+        ...
 
-    // Q9 : descripteur de données à 0x600000, limite 32 octets
-    // ...
+        Q10 : charger ES avec ce descripteur
+        set_es(gdt_krn_seg_sel(3));
+        ...
 
-    // Q10 : charger ES avec ce descripteur
-    // set_es(gdt_krn_seg_sel(3));
-    // ...
+        Q11 : _memcpy8 → dst=0 écrase la mémoire à l'adresse 0 !
+            À NE PAS EXÉCUTER tel quel, ou vérifier _memcpy8.
+        _memcpy8(dst, src, 80);   // ← commente pour tester
+    */
 
-    // Q11 : _memcpy8 → ⚠️ dst=0 écrase la mémoire à l'adresse 0 !
-    //        À NE PAS EXÉCUTER tel quel, ou vérifier _memcpy8.
-    // _memcpy8(dst, src, 80);   // ← commente pour tester
 
     // Q12 : ajouter les descripteurs ring 3
     gdtr_ptr.limit = 0x27;   // 5 descripteurs
@@ -154,7 +157,10 @@ void tp() {
     set_gs(gdt_krn_seg_sel(4));
     // CS reste ring 0 → CPL reste 0 → pas de vrai passage ring 3
 
-    //farjump
-    //fptr32_t ptr = {.segment = c3_sel, .offset = (uint32_t)userland};
-    //farjump(ptr);
+    /*
+        farjump
+        fptr32_t ptr = {.segment = c3_sel, .offset = (uint32_t)userland};
+        farjump(ptr);
+    */
+
 }

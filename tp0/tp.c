@@ -25,16 +25,22 @@ void tp() {
       entry++;
    }
    printf("----------------------------------Q1-----------------------------------\n");
-   //--> taille .mbh = 0xc
-   //--> taille .stack = 0x02000
-   //--> l'origine de 0x302010 cest : 0x300000 + 0xc + 0x02000 = 0x302010  et c'est la ou y'a le codeet les instructions
-   //python -c "print(hex(0x00300010 + 0x02000 ))" alignement 
-   // python -c "print( (0x00300010 + 0x02000) / 16 )" aligne 
-   // adresse 0x302010
+   /*
+      --> taille .mbh = 0xc
+      --> taille .stack = 0x02000
+      --> l'origine de 0x302010 cest : 0x300000 + 0xc + 0x02000 = 0x302010  et c'est la ou y'a le codeet les instructions
+      python -c "print(hex(0x00300010 + 0x02000 ))" alignement 
+      python -c "print( (0x00300010 + 0x02000) / 16 )" aligne 
+      adresse 0x302010
+   */
    
    printf("----------------------------------Q2-----------------------------------\n");
-   //cartographie mémoire 
-   // writing and reading from and into available and reserved memory
+  /*
+      Cartographie mémoire : comprendre l'organisation de l'espace mémoire, ainsi que
+      les opérations de lecture et d'écriture dans les zones mémoire disponibles,
+      réservées et non mappées.
+  */
+
    int *ptr_in_available_mem;
    ptr_in_available_mem = (int*)0x0;
    debug("Available mem (0x0): before: 0x%x \n", *ptr_in_available_mem); // read
@@ -48,9 +54,11 @@ void tp() {
    *ptr_in_reserved_mem = 0xaaaaaaaa;                           // write
    debug("after: 0x%x\n", *ptr_in_reserved_mem);                // check
 
-   // before = 0x1f385 after = 0x1f385!= 0xaaaaaaa  --> comportement normale car aucune protection
-   //memoire nest configure ( pas de segementation , pas de pagination )
-   // du coup le cpu na pas proteste et n'as enleve aucune exception ou un truc de segementation fault 
+   /*
+      before = 0x1f385 after = 0x1f385!= 0xaaaaaaa  --> comportement normale car aucune protection
+      memoire nest configure ( pas de segementation , pas de pagination )
+      du coup le cpu na pas proteste et n'as enleve aucune exception ou un truc de segementation fault  
+   */
    printf("----------------------------------Q4-----------------------------------\n");
    int *ptr_out_of_range;
    ptr_out_of_range = (int*)0x8000000;   /* première adresse après les 128 Mo */
@@ -58,7 +66,8 @@ void tp() {
    *ptr_out_of_range = 0xaaaaaaaa;  //write
    debug("after: 0x%x\n", *ptr_out_of_range); //check
 
-   // Out of range (0x8000000): before: 0x0 after: 0x0 
-   //Les 128 Mo de RAM sont émulés par QEMU, et au-delà il n’y a ni RAM ni périphérique. Le CPU envoie sa requête sur le bus, personne ne répond.
-   //QUestion pourquoi y'a aucun effet que se passe au niveau de la memoire ?
+/*
+      Accès mémoire hors limites (0x08000000) : lecture avant = 0x0, lecture après = 0x0.
+      QEMU émule 128 Mo de RAM ; au-delà, aucune RAM ni aucun périphérique n'est associé à cette adresse. Le CPU émet une requête sur le bus, mais aucune mémoire ne répond. Pourquoi cet accès ne produit-il aucun effet visible et que se passe-t-il réellement au niveau matériel ?
+ */
 }
