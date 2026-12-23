@@ -19,10 +19,13 @@ void tp() {
 	cr0_value = get_cr0();
 	printf("Ancien CR0 : 0x%x\n", cr0_value);
 
-	// activer paggination a l'aide de CR0
-	//cr0_value |= (1u << 31);
-	//set_cr0(cr0_value);
-	//printf("Nouveau CR0 : 0x%08x\n", get_cr0());
+	/*
+		activer paggination a l'aide de CR0
+		cr0_value |= (1u << 31);
+		set_cr0(cr0_value);
+		printf("Nouveau CR0 : 0x%08x\n", get_cr0());
+	*/
+
 
 	// Q4 
 	// allocation de la PTB (pte32_t*)
@@ -54,16 +57,21 @@ void tp() {
 	}
 	set_cr3(0x600000);
 
-	// Q6  activer la pagination avec bit PG = 1 
-	// cr0_value |= (1u << 31);
-	// set_cr0(cr0_value);
-	// printf("Nouveau CR0 : 0x%08x\n", get_cr0());
+	/*
+		Q6  activer la pagination avec bit PG = 1 
+		cr0_value |= (1u << 31);
+		set_cr0(cr0_value);
+		printf("Nouveau CR0 : 0x%08x\n", get_cr0());
+	*/
 
-	//printf("ptb_ptr[i].addr = 0x%x \n ",ptb_ptr[768].addr); // probleme car on a active la pagination et le processeur interprete 
-	// 0x601000 comme adresse lineaire alors  Il cherche la correspondance dans les tables de pages.
-	// Si cette adresse linéaire n'est pas mappée, tu obtiens une exception #PF (Page Fault).
-	// solution ajouter une entree PTB pour mapper 0x601000 qui correspond a PTB[513]
-	// Q7 : PGD[1] -> PTB située à 0x602000
+	/*
+		printf("ptb_ptr[i].addr = 0x%x \n ",ptb_ptr[768].addr); // probleme car on a active la pagination et le processeur interprete 
+		0x601000 comme adresse lineaire alors  Il cherche la correspondance dans les tables de pages.
+		Si cette adresse linéaire n'est pas mappée, tu obtiens une exception #PF (Page Fault).
+		solution ajouter une entree PTB pour mapper 0x601000 qui correspond a PTB[513]
+		Q7 : PGD[1] -> PTB située à 0x602000
+	*/
+
 	
 	pte32_t* ptb2_ptr = (pte32_t*)0x602000;
 
@@ -86,15 +94,18 @@ void tp() {
 	ptb2_ptr[514].rw = 1;
 	ptb2_ptr[514].addr = 0x602000 >> 12;  // pour mapper la deuxieme PTB 
 
-	// on a resolu le probleme de pagination il faut aussi mapper les adresses virtuels de PTB et PGD pour acceger a leurs contenu 
-	// activer la pagination 
-	// cr0_value |= (1u << 31);
-	// set_cr0(cr0_value);
-	// printf("Nouveau CR0 : 0x%08x\n", get_cr0());
+	/*
+		on a resolu le probleme de pagination il faut aussi mapper les adresses virtuels de PTB et PGD pour acceger a leurs contenu 
+		activer la pagination 
+		cr0_value |= (1u << 31);
+		set_cr0(cr0_value);
+		printf("Nouveau CR0 : 0x%08x\n", get_cr0());
 
-	// printf("ptb_ptr[768].addr  = 0x%x\n", ptb_ptr[768].addr);  
-	// printf("ptb2_ptr[512].addr = 0x%x\n", ptb2_ptr[512].addr);
-	// Q7  MAPPER 0xc0000000 a ladresse de PGD pour permettre de la modifier 
+		printf("ptb_ptr[768].addr  = 0x%x\n", ptb_ptr[768].addr);  
+		printf("ptb2_ptr[512].addr = 0x%x\n", ptb2_ptr[512].addr);
+		Q7  MAPPER 0xc0000000 a ladresse de PGD pour permettre de la modifier 
+	*/
+
 
 	pgd_ptr[768].p = 1;
 	pgd_ptr[768].rw = 1;
@@ -105,16 +116,19 @@ void tp() {
 	ptb2_ptr[0].rw = 1;
 	ptb2_ptr[0].addr = 0x600000 >> 12; 
 
-	// cr0_value |= (1u << 31);
-	// set_cr0(cr0_value);
-	// printf("Nouveau CR0 : 0x%08x\n", get_cr0());
+	/*
+		cr0_value |= (1u << 31);
+		set_cr0(cr0_value);
+		printf("Nouveau CR0 : 0x%08x\n", get_cr0());
 
-	// printf("ptb_ptr[768].addr  = 0x%x\n", ptb_ptr[768].addr);  
-	// printf("ptb2_ptr[512].addr = 0x%x\n", ptb2_ptr[512].addr);
-	// printf("ptb2_ptr[512].addr = 0x%x\n", ptb2_ptr[0].addr);
+		printf("ptb_ptr[768].addr  = 0x%x\n", ptb_ptr[768].addr);  
+		printf("ptb2_ptr[512].addr = 0x%x\n", ptb2_ptr[512].addr);
+		printf("ptb2_ptr[512].addr = 0x%x\n", ptb2_ptr[0].addr);
 
-	// Q8  mapper les adresses virtuels 0x700000 , 0x7ff000 avec 0x2000
-	// 0x700000 -> 0x2000
+		Q8  mapper les adresses virtuels 0x700000 , 0x7ff000 avec 0x2000
+		0x700000 -> 0x2000
+	*/
+
 	ptb2_ptr[768].p = 1;
 	ptb2_ptr[768].rw = 1;
 	ptb2_ptr[768].lvl = 0;
@@ -136,8 +150,7 @@ void tp() {
 	printf("Adresse 0x700000 : %s\n", (char*)0x700000);
 	printf("Adresse 0x7ff000 : %s\n", (char*)0x7ff000);
 
-	// Q9 
-	//pgd_ptr[0].p = 0;
+	// Q9 pgd_ptr[0].p = 0;
 	
 
 }

@@ -86,7 +86,7 @@ void sys_counter(uint32_t *counter)
 };
 
 /*
-	setup pagination pour T1 et T2
+	Setup pagination pour T1 et T2
 	ptb[0] => kernel
 	ptb[1] => user space
 */
