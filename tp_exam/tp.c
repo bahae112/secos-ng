@@ -275,4 +275,10 @@ void tp()
 	debug("Setting up pagination ...\n");
 	setup_pagination();
 	debug("pagination activé\n");
+	// setup_gdt();
+	// setup_pagination_v1();
+	// setup_user_stacks();
+	// setup_shared_page();
+	// set_cr3(pgd_t1);
+    // set_cr0(get_cr0() | CR0_PG);
 }
