@@ -25,6 +25,9 @@ static uint8_t shared_page[4096] __attribute__((aligned(4096)));
 void user1(void) __attribute__((section(".user")));
 void user2(void) __attribute__((section(".user")));
 
+/* definition de sys_counter */
+void sys_counter(uint32_t *counter) __attribute__((section(".user")));
+
 /* PGD/PTB POUR user1 et user2 */
 static pde32_t pgd_t1[1024] __attribute__((aligned(4096)));
 static pde32_t pgd_t2[1024] __attribute__((aligned(4096)));
@@ -52,18 +55,35 @@ uint32_t user_esp_t2;
 
 void user1(void)
 {
+	volatile uint32_t *counter = ( volatile uint32_t *)SHARED_VA_T1;
+
 	while (1)
 	{
 		/* T1 ecris dans dans la page partage */
+		(*counter)++; 
+		
 	}
 }
 void user2(void)
 {
+	volatile uint32_t *counter = ( volatile uint32_t *)SHARED_VA_T2;
 	while (1)
 	{
 		/* T2 lit depuis le compteur et appel sys_counter() */
+		sys_counter((uint32_t *)counter);
 	}
 }
+
+/* Setup de l'interface utilisateur */
+void sys_counter(uint32_t *counter)
+{
+	asm volatile(
+        "int $0x80"
+        :
+        : "a"(counter)
+        : "memory"
+    );
+};
 
 /*
 	setup pagination pour T1 et T2
@@ -334,6 +354,7 @@ void tp()
 	debug("pagination activé\n");
 	debug("Active paging: CR3=0x%x CR0=0x%x\n", get_cr3(), get_cr0());
 	debug("Activation des interruptions materielles\n");
+	intr_init();
 	force_interrupts_on();
 
 	while (1) {}

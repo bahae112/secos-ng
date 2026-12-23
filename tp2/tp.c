@@ -25,7 +25,7 @@ void tp() {
 	get_idtr(idtr);
 	printf("---------------------------Q1-------------------------------------\n");
 	debug("IDT BASE   = 0x%x\n", (uint32_t)idtr.addr);
-	debug("IDT LIMIT   = 0x%x\n", (uint32_t)idtr.limit);
+	debug("IDT LMIT   = 0x%x\n", (uint32_t)idtr.limit);I
 	
 	printf("---------------------------Q3-------------------------------------\n");
 	//uint32_t bp_desc_inter = (uint32_t) (idtr.addr  + 3 *16 );
