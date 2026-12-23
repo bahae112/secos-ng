@@ -4,6 +4,7 @@
 #include <pagemem.h>
 #include <cr.h>
 #include <intr.h>
+#include <asm.h>
 #define NB_PTB 2 // pour mapper kernel qui fait 3 MO et le code .user qui fait 4 MO (une ptb ne mappe que 4Mo)
 
 static tss_t tss;
@@ -38,6 +39,9 @@ static uint8_t kernel_stack_t2[4096] __attribute__((aligned(4096)));
 static uint8_t user_stack_t1[4096] __attribute__((aligned(4096)));
 static uint8_t user_stack_t2[4096] __attribute__((aligned(4096)));
 
+static int_ctx_t *context1;
+static int_ctx_t *context2;
+static int current_task; // 0 : Noyeau, 1 : T1, 2 : T2
 /* Pointeurs des piles utilisateur */
 uint32_t user_esp_t1;
 uint32_t user_esp_t2;
@@ -154,23 +158,13 @@ void setup_shared_page(void)
 	debug("Shared page: PA=0x%x T1 VA=0x%x T2 VA=0x%x\n", phys, SHARED_VA_T1, SHARED_VA_T2);
 }
 
-void setup_tss()
-{
-	// reserver espace d'une page kernel
-	static uint8_t kernel_stack[4096] __attribute__((aligned(4096)));
-	tss.s0.ss = gdt_krn_seg_sel(2);
-	tss.s0.esp = (uint32_t)(kernel_stack + 4096); // pile augmente vers address plus faible donc esp est dans la fin de la page.
-	tss.maps.addr = sizeof(tss);				  // pour interdire aux tâches ring 3 les accès directs aux ports d'E/S.
-	debug("TSS: SS0=0x%x ESP0=0x%x\n", tss.s0.ss, tss.s0.esp);
-}
-
 /*
 Set up context pour les taches
 */
 void setup_task_contexts()
 {
 	debug("Initialisation des contextes des taches\n");
-	int_ctx_t *context1 = (int_ctx_t *)(kernel_stack_t1 + PAGE_SIZE - sizeof(int_ctx_t));
+	context1 = (int_ctx_t *)(kernel_stack_t1 + PAGE_SIZE - sizeof(int_ctx_t));
 	context1->eip.raw = (uint32_t)user1;
 	context1->cs.raw = gdt_usr_seg_sel(3); // stack USR pour code
 	context1->ss.raw = gdt_usr_seg_sel(4);
@@ -179,7 +173,7 @@ void setup_task_contexts()
 	debug("T1 context=%p EIP=0x%x ESP=0x%x CS=0x%x SS=0x%x EFLAGS=0x%x\n",
 		  (void *)context1, context1->eip.raw, context1->esp.raw, context1->cs.raw, context1->ss.raw, context1->eflags.raw);
 
-	int_ctx_t *context2 = (int_ctx_t *)(kernel_stack_t2 + PAGE_SIZE - sizeof(int_ctx_t));
+	context2 = (int_ctx_t *)(kernel_stack_t2 + PAGE_SIZE - sizeof(int_ctx_t));
 	context2->eip.raw = (uint32_t)user2;
 	context2->cs.raw = gdt_usr_seg_sel(3);
 	context2->ss.raw = gdt_usr_seg_sel(4);
@@ -187,6 +181,45 @@ void setup_task_contexts()
 	context2->eflags.raw = EFLAGS_IF | 0x2;
 	debug("T2 context=%p EIP=0x%x ESP=0x%x CS=0x%x SS=0x%x EFLAGS=0x%x\n",
 		  (void *)context2, context2->eip.raw, context2->esp.raw, context2->cs.raw, context2->ss.raw, context2->eflags.raw);
+}
+
+/*
+ordonnanceur
+*/
+int_ctx_t *schedule(int_ctx_t *ctx)
+{
+	uint32_t ring = ctx->cs.raw & 3; // recuperer le ring qui tournait pendant l'interurptions
+	// le cas ou 1er interruption, noyau actif
+	if (current_task == 0 && ring == 0)
+	{
+		set_cr3((uint32_t)pgd_t1);							  // changer pgd vers T1
+		tss.s0.esp = (uint32_t)(kernel_stack_t1 + PAGE_SIZE); // switch esp vers stack de T1
+		current_task = 1;
+		debug("Switch: kernel -> T1\n");
+		return context1;
+	}
+	// le cas ou T1 interroppu passage ring3 -> ring0
+	if (current_task == 1 && ring == 3)
+	{
+		// basculer vers noyaux
+		context1 = ctx;
+		set_cr3((uint32_t)pgd_t2);
+		tss.s0.esp = (uint32_t)(kernel_stack_t2 + PAGE_SIZE);
+		current_task = 2;
+		debug("Switch: T1 -> T2\n");
+		return context2;
+	}
+	// le cas T2 interrompu
+	if (current_task == 2 && ring == 3)
+	{
+		context2 = ctx;
+		set_cr3((uint32_t)pgd_t1);							  // changer pgd vers T1
+		tss.s0.esp = (uint32_t)(kernel_stack_t1 + PAGE_SIZE); // switch esp vers stack de T1
+		current_task = 1;
+		debug("Switch: T2 -> T1\n");
+		return context1;
+	}
+	return ctx;
 }
 
 /*
@@ -279,7 +312,7 @@ void setup_gdt()
 	// remplir les segments necessaire :
 	set_cs(gdt_krn_seg_sel(1));
 	set_ds(gdt_krn_seg_sel(2));
-	setup_tss();
+	setup_tss_v1();
 	set_tr(gdt_krn_seg_sel(5));
 	uint16_t tr;
 	get_tr(tr);
@@ -300,4 +333,8 @@ void tp()
 	set_cr0(get_cr0() | CR0_PG);
 	debug("pagination activé\n");
 	debug("Active paging: CR3=0x%x CR0=0x%x\n", get_cr3(), get_cr0());
+	debug("Activation des interruptions materielles\n");
+	force_interrupts_on();
+
+	while (1) {}
 }

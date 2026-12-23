@@ -8,6 +8,7 @@ extern void idt_trampoline();
 static int_desc_t IDT[IDT_NR_DESC]; // 256 entré dans IDT
 // 13 : General Protection Fault, 14 : Fault page, 32 Horloge, 128(0x80) Syscall
 // remplissage est dans le fichier idt.s
+extern int_ctx_t *schedule(int_ctx_t *ctx);
 
 void intr_init()
 {
@@ -29,8 +30,13 @@ void intr_init()
 }
 
 // il affiche le contexte du processeur, puis identifie l'interruption reçue
-void __regparm__(1) intr_hdlr(int_ctx_t *ctx)
+int_ctx_t *__regparm__(1) intr_hdlr(int_ctx_t *ctx)
 {
+   uint8_t vector = ctx->nr.blow;
+
+   if (vector == 32)
+      return schedule(ctx);
+
    debug("\nIDT event\n"
          " . int    #%d\n"
          " . error  0x%x\n"
@@ -48,10 +54,12 @@ void __regparm__(1) intr_hdlr(int_ctx_t *ctx)
          "edi     : 0x%x\n",
          ctx->nr.raw, ctx->err.raw, ctx->cs.raw, ctx->eip.raw, ctx->ss.raw, ctx->esp.raw, ctx->eflags.raw, ctx->gpr.eax.raw, ctx->gpr.ecx.raw, ctx->gpr.edx.raw, ctx->gpr.ebx.raw, ctx->gpr.esp.raw, ctx->gpr.ebp.raw, ctx->gpr.esi.raw, ctx->gpr.edi.raw);
 
-   uint8_t vector = ctx->nr.blow;
-
    if (vector < NR_EXCP) // < 32
       excp_hdlr(ctx);
    else
+   {
       debug("ignore IRQ %d\n", vector);
+   }
+
+   return ctx;
 }

@@ -38,10 +38,29 @@ eoi_pic1:
 */
 idt_common:
         pusha
+        /*sauvgrade des registres de la tache avant appel de intr_hdlr*/
+        movw $0x10, %ax
+        movw %ax, %ds
+        movw %ax, %es
+        movw %ax, %fs
+        movw %ax, %gs
+
         mov     %esp, %eax
         call    intr_hdlr
+        mov     %eax, %esp
 
 resume_from_intr:
+        /* CS is at offset 44 in the interrupt context. */
+        testb   $3, 44(%esp)
+        jz      restore_registers
+
+        movw    $0x23, %ax
+        movw    %ax, %ds
+        movw    %ax, %es
+        movw    %ax, %fs
+        movw    %ax, %gs
+
+restore_registers:
         popa
         add     $8, %esp
         iret
