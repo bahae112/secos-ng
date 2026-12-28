@@ -2,13 +2,51 @@
 #include <intr.h>
 #include <debug.h>
 #include <info.h>
+#include <cr.h>
+#include <pagemem.h>
 
 extern info_t *info;
 extern void idt_trampoline();
 static int_desc_t IDT[IDT_NR_DESC]; // 256 entré dans IDT
 // 13 : General Protection Fault, 14 : Fault page, 32 Horloge, 128(0x80) Syscall
 // remplissage est dans le fichier idt.s
-extern int_ctx_t *schedule(int_ctx_t *ctx);
+
+/*
+** Ordonnanceur par defaut : ne change pas de tache.
+** Symbole faible, remplace par le schedule() de tp_exam/tp.c.
+*/
+int_ctx_t *__attribute__((weak)) schedule(int_ctx_t *ctx)
+{
+   return ctx;
+}
+
+/*
+** Verifie que [addr, addr+size[ est accessible au ring 3 dans l'espace
+** d'adressage courant (bits P et U/S du PDE et du PTE). Les PGD/PTB sont
+** identity mappes, on peut donc les parcourir directement.
+*/
+static int user_readable(uint32_t addr, uint32_t size)
+{
+   uint32_t last = addr + size - 1;
+   uint32_t page;
+
+   if (!(get_cr0() & CR0_PG) || last < addr)
+      return 0;
+
+   for (page = pg_4K_get_nr(addr); page <= pg_4K_get_nr(last); page++)
+   {
+      pde32_t *pde = (pde32_t *)(get_cr3() & ~0xfffUL) + (page >> 10);
+      pte32_t *pte;
+
+      if (!pde->p || !pde->lvl)
+         return 0;
+
+      pte = (pte32_t *)page_get_addr(pde->addr) + (page & 0x3ff);
+      if (!pte->p || !pte->lvl)
+         return 0;
+   }
+   return 1;
+}
 
 void intr_init()
 {
@@ -47,6 +85,13 @@ int_ctx_t *__regparm__(1) intr_hdlr(int_ctx_t *ctx)
    
       uint32_t *user_counter =(uint32_t *)ctx->gpr.eax.raw;
    
+      /* Le pointeur vient du ring 3 : ne jamais le dereferencer sans controle */
+      if (!user_readable((uint32_t)user_counter, sizeof(*user_counter)))
+      {
+           debug("sys_counter: pointeur refuse 0x%x\n", (uint32_t)user_counter);
+           return ctx;
+      }
+
       uint32_t current_counter = *user_counter;
    
       if (current_counter != last_counter)

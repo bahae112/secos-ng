@@ -12,6 +12,7 @@ entry:
         movl    $__kernel_start__, %esp
         pushl   $0
         popf
+        xorl    %ebp, %ebp      /* fin de chaine pour stack_trace() */
         movl    %ebx, %eax
         call    start
 

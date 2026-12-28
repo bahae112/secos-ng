@@ -9,8 +9,19 @@
 #define USER_CS   0x1B   // GDT[3]|RPL 3
 #define USER_DS   0x23   // GDT[4]|RPL 3
 #define TSS_SEL   0x28   //GDT[5]
+#define SYSCALL_NR 48
 
-static uint32_t user_stack[1024]   __attribute__((aligned(16)));
+/*
+ * Tout ce qui appartient au ring 3 est place dans la section .user (0x400000,
+ * cf. linker.lds) : le noyau peut ainsi distinguer les adresses utilisateur.
+ */
+#define __user_code__ __attribute__((section(".user.text")))
+#define __user_data__ __attribute__((section(".user.data")))
+
+extern uint8_t __user_start[];
+extern uint8_t __user_end[];
+
+static uint32_t user_stack[1024]   __user_data__ __attribute__((aligned(16)));
 static uint32_t kernel_stack[1024] __attribute__((aligned(16)));
 
 /* TSS : seuls ss0 et esp0 nous intéressent */
@@ -29,8 +40,25 @@ void syscall_isr() {
    );
 }
 
+/*
+ * Q5 : sans controle, le ring 3 peut faire afficher n'importe quelle adresse du
+ * noyau. La chaine doit etre entierement dans la zone utilisateur, '\0' compris.
+ */
+static int is_user_string(uint32_t addr) {
+   for (; addr >= (uint32_t)__user_start && addr < (uint32_t)__user_end; addr++)
+      if (*(char *)addr == 0)
+         return 1;
+   return 0;
+}
+
+/* Q4 : affiche la chaine dont l'adresse est dans ESI */
 void __regparm__(1) syscall_handler(int_ctx_t *ctx) {
-   debug("SYSCALL eax = %d\n", (int) ctx->gpr.eax.raw);
+   uint32_t str = ctx->gpr.esi.raw;
+
+   if (is_user_string(str))
+      debug("SYSCALL: %s\n", (char *)str);
+   else
+      debug("SYSCALL: adresse refusee 0x%x\n", str);
 }
 
 /* ---------- GDT ---------- */
@@ -84,24 +112,30 @@ static void setup_gdt(void) {
    asm volatile ("ltr %%ax" :: "a"(TSS_SEL));
 }
 
-/* ---------- IDT : int 0x80 accessible depuis le Ring 3 ---------- */
+/* ---------- IDT : int 48 accessible depuis le Ring 3 ---------- */
 static void setup_idt(void) {
    idt_reg_t idtr;
    get_idtr(idtr);
 
-   int_desc_t *d = &idtr.desc[0x80];
+   int_desc_t *d = &idtr.desc[SYSCALL_NR];
    uint32_t isr = (uint32_t)syscall_isr;
    d->offset_1 = isr & 0xffff;
    d->offset_2 = isr >> 16;
    d->selector = KERNEL_CS;
    d->type     = SEG_DESC_SYS_INTR_GATE_32;
-   d->dpl      = 3;      // a changer
+   d->dpl      = 3;      // Q3 : avec DPL=0, INT depuis le ring 3 leve une #GP
    d->p        = 1;
 }
 
-void userland() {
-   while (1)
-      asm volatile ("int $0x80" :: "a"(42));   // pas de printf en Ring 3
+static char user_msg[] __user_data__ = "bonjour depuis le ring 3";
+
+/* Chaine du noyau, cible de la tentative de lecture depuis le ring 3 */
+static char kernel_secret[] = "secret du noyau";
+
+void __user_code__ userland() {
+   asm volatile ("int $48" :: "S"(user_msg));
+   asm volatile ("int $48" :: "S"(kernel_secret));   // Q5 : doit etre refuse
+   while (1);
 }
 
 void tp() {
