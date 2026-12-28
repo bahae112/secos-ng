@@ -15,9 +15,6 @@ extern uint8_t __user_end[];
 #define SHARED_VA_T1 0x007FE000
 #define SHARED_VA_T2 0x007FF000
 
-/* definition des adresses virtuelles pour user1 et user2 pour les piles utilisateurs */
-#define USER_STACK_VA 0x007FC000
-
 /* Shared Page */
 static uint8_t shared_page[4096] __attribute__((aligned(4096)));
 
@@ -38,9 +35,9 @@ static pte32_t ptb_t2[NB_PTB][1024] __attribute__((aligned(4096)));
 static uint8_t kernel_stack_t1[4096] __attribute__((aligned(4096)));
 static uint8_t kernel_stack_t2[4096] __attribute__((aligned(4096)));
 
-/* Piles utilisateur */
-static uint8_t user_stack_t1[4096] __attribute__((aligned(4096)));
-static uint8_t user_stack_t2[4096] __attribute__((aligned(4096)));
+/* Piles utilisateur : dans .user (au dessus de 4 Mo) pour etre identity mappees */
+static uint8_t user_stack_t1[4096] __attribute__((aligned(4096), section(".user.stack")));
+static uint8_t user_stack_t2[4096] __attribute__((aligned(4096), section(".user.stack")));
 
 static int_ctx_t *context1;
 static int_ctx_t *context2;
@@ -117,13 +114,16 @@ void setup_pagination_v1()
 	// mapper user1 et user2
 	for (uint32_t addr = start; addr < end; addr += PAGE_SIZE)
 	{
+		// les piles sont propres a chaque tache, cf. setup_user_stacks()
+		if (addr == (uint32_t)user_stack_t1 || addr == (uint32_t)user_stack_t2)
+			continue;
 		uint32_t index = (addr >> 12) & 0x3FF;
 		pg_set_entry(&ptb_t1[1][index], PG_USR, page_get_nr(addr));
 		pg_set_entry(&ptb_t2[1][index], PG_USR, page_get_nr(addr));
 	}
 	debug("T1 PGD = %p, T2 PGD = %p\n", (void *)pgd_t1, (void *)pgd_t2);
 	debug("Kernel identity mapped: 0x00000000 - 0x003fffff\n");
-	debug("User code identity mapped: 0x%x - 0x%x\n", start, end - 1);
+	debug("User section: 0x%x - 0x%x\n", start, end - 1);
 }
 
 /*
@@ -136,15 +136,14 @@ void setup_user_stacks(void)
 	uint32_t phys_t1 = (uint32_t)user_stack_t1;
 	uint32_t phys_t2 = (uint32_t)user_stack_t2;
 
-	// mapping de la pile user1 et user2 ( 4 KB )
-	pg_set_entry(&ptb_t1[1][1020], PG_USR | PG_RW, page_get_nr(phys_t1));
-	pg_set_entry(&ptb_t2[1][1020], PG_USR | PG_RW, page_get_nr(phys_t2));
+	// identity mapping : chaque pile n'est mappee que dans le PGD de sa tache
+	pg_set_entry(&ptb_t1[1][pt32_get_idx(phys_t1)], PG_USR | PG_RW, page_get_nr(phys_t1));
+	pg_set_entry(&ptb_t2[1][pt32_get_idx(phys_t2)], PG_USR | PG_RW, page_get_nr(phys_t2));
 
-	// Meme sommet virtuel pour les deux taches
-	user_esp_t1 = USER_STACK_VA + PAGE_SIZE;
-	user_esp_t2 = USER_STACK_VA + PAGE_SIZE;
-	debug("T1 user stack: VA=0x%x PA=0x%x ESP=0x%x\n", USER_STACK_VA, phys_t1, user_esp_t1);
-	debug("T2 user stack: VA=0x%x PA=0x%x ESP=0x%x\n", USER_STACK_VA, phys_t2, user_esp_t2);
+	user_esp_t1 = phys_t1 + PAGE_SIZE;
+	user_esp_t2 = phys_t2 + PAGE_SIZE;
+	debug("T1 user stack: VA=PA=0x%x ESP=0x%x\n", phys_t1, user_esp_t1);
+	debug("T2 user stack: VA=PA=0x%x ESP=0x%x\n", phys_t2, user_esp_t2);
 }
 
 /*

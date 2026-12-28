@@ -1,22 +1,25 @@
 /* GPLv2 (c) Airbus */
 #include <debug.h>
 #include <intr.h>
-void bp_handler() {  // sauvegardeer Eflags cs , eip 
+void bp_handler() {
 	/*
-		uint32_t val;
-		asm volatile ("mov 4(%%ebp), %0":"=r"(val));
-		debug("la valeur de ebp - 4 :  0x%x \n",val);
-		debug("ceci est le handler de BP ");
+		Q8 : le CPU n'a sauvegarde que EFLAGS, CS et EIP. Les registres generaux
+		sont a sauvegarder avant tout traitement.
 	*/
+	asm volatile ("pusha");
 
-   asm volatile ("pusha");  // on doit sauvegarder les registres generaux qui ne sont pas sauvegarde par le cpu
-   debug("#BP handler\n");
-   asm volatile("popa \n\t leave \n\t iret"); // leave fait esp = ebp et pop ebp 
+	/* Q7 : adresse de retour empilee par le CPU, l'instruction qui suit int3 */
+	uint32_t val;
+	asm volatile ("mov 4(%%ebp), %0":"=r"(val));
+	debug("#BP handler, eip sauvegarde = 0x%x\n", val);
+
+	/* Q9 : leave fait esp = ebp puis pop ebp, esp pointe alors sur EIP pour iret */
+	asm volatile ("popa \n\t leave \n\t iret");
 }
 
 void bp_trigger() {
 	asm volatile ("int3");
-	
+	debug("Q10 : retour de l'interruption OK\n");
 }
 
 void tp() {
@@ -25,7 +28,7 @@ void tp() {
 	get_idtr(idtr);
 	printf("---------------------------Q1-------------------------------------\n");
 	debug("IDT BASE   = 0x%x\n", (uint32_t)idtr.addr);
-	debug("IDT LMIT   = 0x%x\n", (uint32_t)idtr.limit);I
+	debug("IDT LMIT   = 0x%x\n", (uint32_t)idtr.limit);
 	
 	printf("---------------------------Q3-------------------------------------\n");
 	//uint32_t bp_desc_inter = (uint32_t) (idtr.addr  + 3 *16 );
@@ -62,8 +65,13 @@ void tp() {
 
 	printf("---------------------------Q9-------------------------------------\n");
 	/*
-		asm volatile("popa \n\t leave \n\t iret"); 
-		bp_trigger();
+		IRET, dans bp_handler : asm volatile("popa \n\t leave \n\t iret");
 	*/
 
+	/*
+		Q11 : le compilateur ajoute un prologue et un epilogue (push ebp, leave, ret)
+		que l'on ne maitrise pas, alors qu'un gestionnaire d'interruption doit
+		sauvegarder tous les registres et finir par iret. L'assembleur donne ce
+		controle, d'ou les trampolines de idt.s.
+	*/
 }

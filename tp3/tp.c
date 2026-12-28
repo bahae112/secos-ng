@@ -7,6 +7,15 @@
 #define USER_CS ((3 << 3) | 3)  // 0x1B : code Ring 3
 #define USER_DS ((4 << 3) | 3)  // 0x23 : données Ring 3
 
+#define TSS_SEL gdt_krn_seg_sel(5)
+
+/*
+ * TSS : lors de la #GP levée en ring 3, le CPU y lit SS0/ESP0 pour basculer
+ * sur la pile noyau. Sans elle, l'exception ne peut pas être traitée.
+ */
+static tss_t tss;
+static uint32_t kernel_stack[1024] __attribute__((aligned(16)));
+
 /* Pile réservée à l'utilisateur */
 static uint32_t user_stack[1024] __attribute__((aligned(16)));
 
@@ -94,14 +103,41 @@ void create_gdt(gdt_reg_t gdtr_ptr)
     ((seg_desc_t *)gdtr_ptr.addr)[4].dpl = 3;
 }
 
+void setup_tss(gdt_reg_t gdtr_ptr)
+{
+    seg_desc_t *desc = (seg_desc_t *)gdtr_ptr.addr + 5;
+    uint32_t base = (uint32_t)&tss;
+
+    tss.s0.ss = gdt_krn_seg_sel(2);
+    tss.s0.esp = (uint32_t)(kernel_stack + 1024);
+    tss.maps.addr = sizeof(tss);    // pas de bitmap d'E/S
+
+    desc->limit_1 = sizeof(tss) - 1;
+    desc->base_1 = base & 0xffff;
+    desc->base_2 = (base >> 16) & 0xff;
+    desc->base_3 = base >> 24;
+    desc->type = SEG_DESC_SYS_TSS_AVL_32;
+    desc->p = 1;
+
+    set_tr(TSS_SEL);
+}
+
 void tp(void)
 {
     printf("---------------- Q1 ----------------\n");
     gdt_reg_t gdtr_ptr;
     gdtr_ptr.addr = 0x200000;
-    gdtr_ptr.limit = 39;
+    gdtr_ptr.limit = 6 * sizeof(seg_desc_t) - 1;
+    memset((void *)gdtr_ptr.addr, 0, 6 * sizeof(seg_desc_t));
     create_gdt(gdtr_ptr);
     set_gdtr(gdtr_ptr);
+    set_cs(gdt_krn_seg_sel(1));
+    set_ss(gdt_krn_seg_sel(2));
+    set_ds(gdt_krn_seg_sel(2));
+    set_es(gdt_krn_seg_sel(2));
+    set_fs(gdt_krn_seg_sel(2));
+    set_gs(gdt_krn_seg_sel(2));
+    setup_tss(gdtr_ptr);
     print_gdt_content(gdtr_ptr);
     printf("---------------- Q2 / Q3 ----------------\n");
     uint32_t user_esp =(uint32_t)(user_stack + 1024);
@@ -121,7 +157,12 @@ void tp(void)
      * utilisateur valide et une pile utilisateur.
      */
 
-    // Préparation et transition à valider
+    printf("Passage en ring 3 : #GP attendue avec cs = 0x%x\n", user_cs);
+    set_ds(USER_DS);
+    set_es(USER_DS);
+    set_fs(USER_DS);
+    set_gs(USER_DS);
+
    asm volatile (
       "push %0            \n"   // SS
       "push %1            \n"   // ESP

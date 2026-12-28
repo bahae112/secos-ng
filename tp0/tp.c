@@ -7,19 +7,18 @@ extern uint32_t __kernel_start__;
 extern uint32_t __kernel_end__;
 
 void tp() {
-   debug("kernel mem [0x%p - 0x%p]\n", &__kernel_start__, &__kernel_end__);
+   debug("kernel mem [%p - %p]\n", &__kernel_start__, &__kernel_end__);
    debug("MBI flags 0x%x\n", info->mbi->flags);
 
    multiboot_memory_map_t* entry = (multiboot_memory_map_t*)info->mbi->mmap_addr;
    while((uint32_t)entry < (info->mbi->mmap_addr + info->mbi->mmap_length)) {
-      // TODO print "[start - end] type" for each entry
       uint32_t start = (uint32_t) entry->addr;
       uint32_t end = (uint32_t) ( entry->addr + entry->len - 1 );
       // cartographie mémoire
       if( entry->type == MULTIBOOT_MEMORY_AVAILABLE){
-            printf("[0x%x - 0x%x] MULTIBOOT_MEMORY_AVAILABLE---\n",start,end);
+            printf("[0x%x - 0x%x] MULTIBOOT_MEMORY_AVAILABLE\n",start,end);
       }else{
-            printf("[0x%x - 0x%x] MULTIBOOT_MEMORY_RESERVED  \n",start,end);
+            printf("[0x%x - 0x%x] MULTIBOOT_MEMORY_RESERVED\n",start,end);
       }
 
       entry++;
@@ -28,13 +27,15 @@ void tp() {
    /*
       --> taille .mbh = 0xc
       --> taille .stack = 0x02000
-      --> l'origine de 0x302010 cest : 0x300000 + 0xc + 0x02000 = 0x302010  et c'est la ou y'a le codeet les instructions
+      --> l'origine de 0x302010 cest : 0x300000 + 0xc = 0x30000c, aligne sur 16 (.align 16) = 0x300010, + 0x02000 = 0x302010
+      --> dans cette version du noyau .idt_jmp (256 * 16 = 0x1000 octets) est placee avant .text,
+          le point d'entree affiche par readelf est donc 0x303010
       python -c "print(hex(0x00300010 + 0x02000 ))" alignement 
       python -c "print( (0x00300010 + 0x02000) / 16 )" aligne 
       adresse 0x302010
    */
    
-   printf("----------------------------------Q2-----------------------------------\n");
+   printf("----------------------------------Q3-----------------------------------\n");
   /*
       Cartographie mémoire : comprendre l'organisation de l'espace mémoire, ainsi que
       les opérations de lecture et d'écriture dans les zones mémoire disponibles,
